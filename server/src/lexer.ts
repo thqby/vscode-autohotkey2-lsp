@@ -1549,7 +1549,7 @@ export class Lexer implements Module {
 									parse_reserved();
 									tn.children = result.splice(rl);
 								} else {
-									next = false, parse_body(null, ht.offset);
+									parse_body(null, ht.offset);
 									tn.children = result.splice(rl);
 								}
 								_parent = tparent, mode = tmode;
@@ -1770,7 +1770,7 @@ export class Lexer implements Module {
 						else if (min)
 							_this.addDiagnostic(diagnostic.acceptparams(act, `${min}~${max}`), bak.offset, bak.length);
 						const pop = return_push(), r = parse_body(false, beginpos, true);
-						if (pop(), r)
+						if (pop(next ? parser_pos : tk.offset), r)
 							return;
 						has_return[has_return.length - 1] = undefined;
 						if (tk.type === TokenType.Reserved && tk.content.toLowerCase() === 'until')
@@ -1820,8 +1820,7 @@ export class Lexer implements Module {
 												case 'else':
 													eo = lk.offset + lk.length;
 													next = true, set_line_begin(tk.offset);
-													nexttoken(), next = false;
-													parse_body(true, lk.offset);
+													nexttoken(), parse_body(true, lk.offset);
 													break;
 												case 'until':
 													next = true, set_line_begin(tk.offset);
@@ -1829,7 +1828,7 @@ export class Lexer implements Module {
 													break;
 											}
 										}
-										pop();
+										pop(next ? parser_pos : tk.offset);
 										eo ??= lk.offset + lk.length;
 										fn.full = 'for-block', fn.data = returns;
 										fn.range = { start: fn.selectionRange.start, end: document.positionAt(eo) };
@@ -1919,18 +1918,25 @@ export class Lexer implements Module {
 							stop_parse(lk);
 						const pop = return_push();
 						parse_body(true, beginpos);
-						if (tk.type === TokenType.Reserved && tk.content.toLowerCase() !== 'else') {
-							const pop = return_push(true);
-							has_return.length--;
-							while (tk.type === TokenType.Reserved && tk.content.toLowerCase() === 'catch')
-								next = true, return_branch(), parse_catch();
-							const r = pop();
-							for (const l of ['else', 'finally'])
-								if (tk.type === TokenType.Reserved && tk.content.toLowerCase() === l)
-									next = true, set_line_begin(tk.offset), nexttoken(), next = false, parse_body(true, lk.offset);
-							has_return.push(r ? parser_pos : undefined);
+						return_branch();
+						if (tk.type === TokenType.Reserved && 'catch finally'.includes(_low = tk.content.toLowerCase())) {
+							while (_low === 'catch') {
+								next = true, parse_catch(), return_branch();
+								_low = tk.type === TokenType.Reserved ? tk.content.toLowerCase() : '';
+							}
+							if (_low === 'else') {
+								set_line_begin(tk.offset);
+								next = true, nexttoken(), parse_body(true, lk.offset);
+								_low = tk.type === TokenType.Reserved ? tk.content.toLowerCase() : '';
+							}
+							if (_low === 'finally') {
+								const pop = return_push(true);
+								set_line_begin(tk.offset);
+								next = true, nexttoken(), parse_body(true, lk.offset);
+								pop();
+							}
 						}
-						pop();
+						pop(next ? parser_pos : tk.offset);
 						break;
 					case 'isset':
 						parse_isset(input[tk.offset + 5]);
@@ -2014,7 +2020,7 @@ export class Lexer implements Module {
 								const pop = return_push();
 								const r = parse_body(false, beginpos, _low === 'while');
 								!r && return_branch();
-								pop();
+								pop(next ? parser_pos : tk.offset);
 							}
 						}
 						break;
@@ -2164,14 +2170,10 @@ export class Lexer implements Module {
 							if (tk.content === '{') {
 								_this.addDiagnostic(diagnostic.missing(')'), p.offset, 1);
 								return parse_body(null, bp);
-							} else if (tk.content === ')') {
-								nexttoken(), next = false;
-								return parse_body(null, bp);
-							}
-						} else if (tk.content === '{' || tk.topofline) {
-							next = false;
+							} else if (tk.content === ')')
+								return nexttoken(), parse_body(null, bp);
+						} else if (tk.content === '{' || tk.topofline)
 							return parse_body(null, bp);
-						}
 					}
 					if (tk.content.toLowerCase() === 'as') {
 						lk = tk, tk = get_token_ignore_comment();
@@ -2197,7 +2199,7 @@ export class Lexer implements Module {
 										_this.addDiagnostic(diagnostic.missing(')'), p.offset, 1);
 								}
 								if (next)
-									nexttoken(), next = false, parse_body(null, bp);
+									nexttoken(), parse_body(null, bp);
 							}
 						}
 					} else {
@@ -2208,7 +2210,7 @@ export class Lexer implements Module {
 						}
 						if (!tk.topofline)
 							unexpected(tk);
-						else next = false, parse_body(null, bp);
+						else parse_body(null, bp);
 					}
 				}
 			}
@@ -2650,7 +2652,7 @@ export class Lexer implements Module {
 				if (else_body === false) {
 					if (next) {
 						set_line_begin(tk.offset);
-						nexttoken(), next = false, return_branch();
+						nexttoken(), return_branch();
 						parse_body(true, lk.offset);
 						return true;
 					}
