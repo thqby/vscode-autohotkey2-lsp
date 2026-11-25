@@ -156,6 +156,7 @@ export class Lexer implements Module {
 	property: Record<string, AhkSymbol> = null!;
 	range = structuredClone(ZERO_RANGE);
 	selectionRange = ZERO_RANGE;
+	flat?: boolean | undefined;
 
 	static curr?: Lexer;
 	hs_opt: HotStringOpt = {};
@@ -2297,7 +2298,7 @@ export class Lexer implements Module {
 				}
 			}
 
-			function parse_import(le20: boolean, export_?: boolean) {
+			function parse_import(le20: boolean, export_ = false) {
 				const dl = _this.diagnostics.length, kws = [lk],
 					hs: Token[] = [], us: Token[] = [], ss: Token[] = [],
 					fr: number[] = [], syms: Variable[] = [];
@@ -2325,7 +2326,7 @@ export class Lexer implements Module {
 						(_this.imports ??= []).push(Object.assign(imp = [], { mod: _this.curr_mod })), imp
 					)).push({ from, tk: mk, wildcard, var: syms });
 					for (const s of syms)
-						s.from = from, export_ && add_export(s);
+						s.from = from, (s.exported = export_) && add_export(s);
 					if (mode & BlockType.Func) {
 						const fn = _parent as FuncNode;
 						for (const s of syms)
@@ -2462,7 +2463,7 @@ export class Lexer implements Module {
 								return true;
 							break;
 						}
-						ue(tk), next = false, parse_expression();
+						ue(tk), next = true, parse_expression();
 					}
 					must || (cm.forEach(t => delete t.paraminfo), delete bk.data);
 				}
@@ -6606,7 +6607,7 @@ export class Lexer implements Module {
 		this.texts = {}, this.declaration = this.property = {}, this.include = {}, this.tokens = {};
 		this.labels = {}, this.typedef = {}, this.object = { method: {}, property: {} };
 		this.hs_opt = {};
-		this.need_scriptdir = this.is_parsed = false;
+		this.need_scriptdir = this.is_parsed = this.flat = false;
 		this.children.length = this.dllpaths.length = this.token_ranges.length = 0;
 		this.diagnostics.length = this.folding_ranges.length = this.line_ranges.length = 0;
 		this.includedir.clear(), this.dlldir.clear();
@@ -7224,11 +7225,11 @@ function createFunc(name: string, kind: SymbolKind, range: Range, selectionRange
 	};
 }
 
-export function createModules(name: string, modules: Module[]) {
+export function createModules(name: string, modules: Module[], uri = '') {
 	const m: Module = {
 		name, kind: SymbolKind.Module, modules,
 		range: ZERO_RANGE, selectionRange: ZERO_RANGE,
-		children: [], declaration: {}, uri: '',
+		children: [], declaration: {}, uri,
 		include: null!, property: null!, offsets: null!,
 	};
 	return m;
@@ -7417,7 +7418,7 @@ export function checkDupError(decs: Record<string, AhkSymbol>, syms: AhkSymbol[]
 							if (v2.kind === SymbolKind.Variable && !v2.decl)
 								decs[l] = it;
 						} else if (v2.kind === SymbolKind.Variable) {
-							if (v1.from !== undefined && v2.from === undefined ||
+							if (v1.from !== undefined && (v2.from === undefined || is_before(v1, v2)) ||
 								v1.decl && !v2.decl || v1.def && !v2.def || !v1.is_global && v2.is_global)
 								decs[l] = it;
 							else v2.assigned ||= v1.assigned;

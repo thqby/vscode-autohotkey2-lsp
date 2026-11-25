@@ -1159,7 +1159,7 @@ export function findSymbol(lex: Lexer, fullname: string, kind?: SymbolKind, pos?
 				else if (!ret || t.node.def && !ret.node.def)
 					ret = t;
 		}
-		if (allow_implicit && ret?.node?.def === undefined && (t = getImplicitImport(mods, name, undefined, scope)))
+		if (allow_implicit && ret?.node?.def === undefined && (t = getImplicitImport(mods, name, scope)))
 			return { ...t, uri: t.node.uri!, scope_type: ScopeType.ImplicitImport };
 		return ret;
 	}
@@ -1374,7 +1374,7 @@ export function getClassMembers(lex: Lexer, node: AhkSymbol, bases?: ClassNode[]
 	let cls = node as ClassNode;
 	const _bases = bases ?? [], properties = [];
 	if (node.kind === SymbolKind.Module) {
-		const o = getModuleMembers(node as Module);
+		const o = Object.fromEntries(getModuleMembers(node as Module, AccessType.All).entries());
 		const p = (ahkVars.ANY as ClassNode)?.$property;
 		for (const n in p)
 			o[n] ??= p[n];
@@ -1414,26 +1414,120 @@ function getDeclareClass(lex: Lexer, cls?: ClassNode): ClassNode | undefined {
 		return t;
 }
 
-function getModuleMember(mod: Module, name: string, wildcard = Wildcard.Export, add?: string) {
-	let t, d, v, mm, u: AhkSymbol;
-	for (const m of mm = mod.modules ?? [mod]) {
-		if ((t = m.declaration[name]))
-			if (t.kind !== SymbolKind.Variable || (t as Variable).from !== undefined)
-				return t;
-			else if (t.decl)
-				d ??= t;
-			else if (t.def)
-				v ??= t;
-			else u ??= t;
+enum AccessType { Explicit = 1, Implicit, All, Export }
+function getModuleMember(mod: Module, name: string, type = AccessType.All, cache = new Map<string, AhkSymbol | null>()): AhkSymbol | undefined {
+	const u = mod.uri || mod.name.toUpperCase();
+	let mods, unset, t, r = cache.get(u);
+	if (r !== undefined)
+		return r ?? undefined;
+	cache.set(u, null);
+	if (type & AccessType.Explicit) {
+		const get = (type & AccessType.Export) && ahkVersion < alpha_31 ?
+			(m: Module) => m.export : (m: Module) => m.declaration;
+		let vv, decl, def;
+		for (const m of mods = mod.modules ?? [mod]) {
+			if ((t = get(m)?.[name]))
+				if (t.kind !== SymbolKind.Variable)
+					return cache.set(u, t), t;
+				else if ((t as Variable).from !== undefined)
+					vv ??= t;
+				else if (t.decl)
+					decl ??= t;
+				else if (t.def)
+					def ??= t;
+				else unset ??= t;
+		}
+		if (vv)
+			return cache.set(u, t = vv.exported ? vv : null),
+				type & AccessType.Export ? (t ?? undefined) : vv;
+		if (t = decl ?? def)
+			return cache.set(u, t), t;
 	}
-	return d ?? v ?? getImplicitImport(mm, name, wildcard)?.node ?? add_var();
-	function add_var() {
-		if (!add) return;
-		if (u) return u.def = true, u;
-		return {
-			name: add, kind: SymbolKind.Variable, uri: mod.uri, def: true,
-			range: ZERO_RANGE, selectionRange: ZERO_RANGE,
-		};
+	if (ahkVersion >= alpha_31 && name[0] === '_')
+		return unset;
+	mods ??= mod.modules ?? [mod];
+	for (let i = mods.length; i;) {
+		const m = mods[--i], imps = (t = m.import)?.filter(i => i.wildcard);
+		if (!imps?.length) continue;
+		t!.alias ?? resolveImports(getLexer(m.uri));
+		for (let i = imps.length; i;) {
+			const imp = imps[--i];
+			if (!imp.mod || !(t = getModuleMember(imp.mod, name, AccessType.All | AccessType.Export, cache)))
+				continue;
+			if (imp.wildcard !== Wildcard.Export)
+				return type & AccessType.Export ? undefined : t;
+			return cache.set(u, t), t;
+		}
+	}
+	if (unset && !Object.hasOwn(ahkVars, name) && !ahkWinapi?.declaration[name])
+		return cache.set(u, unset), unset;
+}
+
+const EM = new Map;
+function getModuleMembers(mod: Module, type: AccessType, cache = new Map<string, Map<string, AhkSymbol>>) {
+	const u = mod.uri || mod.name.toUpperCase();
+	let result = cache.get(u)!;
+	if (type === (AccessType.All | AccessType.Export)) {
+		if (result) return result;
+		cache.set(u, EM);
+	}
+	const mods = mod.modules ?? [mod], imps = [];
+	const hasExport = type & AccessType.Export;
+	const hasExplicit = type & AccessType.Explicit;
+	const hasImplicit = type & AccessType.Implicit;
+	let k, v, t, prefix, get = (m: Module) => m.declaration;
+	if (hasExport) {
+		if (ahkVersion >= alpha_31)
+			prefix = '_';
+		else get = (m: Module) => m.export ?? {};
+	}
+	result = new Map;
+	for (const m of mods) {
+		if (hasExplicit)
+			for ([k, v] of Object.entries(get(m)))
+				if (prefix !== k[0] && (!(t = result.get(k)) || cmp(v, t)))
+					result.set(k, v);
+		if (!hasImplicit || !(t = m.import)) continue;
+		const l = imps.length;
+		for (const i of t)
+			i.wildcard && imps.push(i);
+		imps.length === l || t.alias || resolveImports(getLexer(m.uri));
+	}
+	const shadowed = new Set(result.keys()), unsets = [], removes = [];
+	for ([k, v] of result) {
+		if (v.exported === false)
+			removes.push(k);
+		else if (!v.def)
+			shadowed.delete(k), unsets.push(k);
+	}
+	if (hasExport) for (k of removes) result.delete(k);
+	const rs = new Set;
+	for (const i of imps.reverse()) {
+		if (!i.mod) continue;
+		const r = getModuleMembers(i.mod, AccessType.All | AccessType.Export, cache);
+		if (rs.has(r)) continue;
+		rs.add(r);
+		if (!hasExport || i.wildcard === Wildcard.Export) {
+			for ([k, v] of r)
+				if (!shadowed.has(k))
+					result.set(k, v), shadowed.add(k);
+		} else for (k of r.keys())
+			shadowed.add(k);
+	}
+	for (k of unsets)
+		if (!shadowed.has(k) && (Object.hasOwn(ahkVars, k) || ahkWinapi?.declaration[k]))
+			result.delete(k);
+	if (type === (AccessType.All | AccessType.Export))
+		cache.set(u, result);
+	return result;
+	function cmp(a: Variable, b: Variable) {
+		if (a.kind !== SymbolKind.Variable) return true;
+		if (b.kind === SymbolKind.Variable) {
+			if (a.from !== undefined) return b.from === undefined;
+			if (a.decl && !a.is_global) return !b.decl || b.is_global;
+			if (a.def) return !b.def;
+		}
+		return false;
 	}
 }
 
@@ -1663,7 +1757,10 @@ function resolveImport(lex: Lexer, imp: Import & { mod?: Module }, cache = {}) {
 					if (r = o.export?.[''])
 						break;
 				r ??= m;
-			} else r = getModuleMember(m, n, Wildcard.Export, v.alias), vars.add(r!);
+			} else vars.add(r = getModuleMember(m, n) ?? {
+				name: v.alias!, kind: SymbolKind.Variable, uri: m.uri,
+				range: ZERO_RANGE, selectionRange: ZERO_RANGE,
+			});
 			v.alias_to = r ?? (r = v, null), decl[n = v.name.toUpperCase()] ??= v;
 			if (r !== (t = alias[n] ??= r)) {
 				if (r.selectionRange === t.selectionRange) {
@@ -1810,7 +1907,7 @@ export function flatModule(mod: Module) {
 		if ((t = lexers[u]) && !set.has(t))
 			set.add(t), mods.push(t);
 	if (mods.length > 1 && !mod.modules)
-		mod = createModules(mod.name, mods);
+		mod = createModules(mod.name, mods, mod.uri);
 	return mod.flat = true, mod;
 }
 
@@ -1852,21 +1949,6 @@ export function getAllModules(lex: Lexer, mod?: Module): Module[] {
 	return r1.concat(r2);
 }
 
-export function getModuleMembers(mod: Module) {
-	const mm = mod.modules ?? [mod];
-	const nv: Record<string, AhkSymbol> = {},
-		dd: typeof nv = {}, rr: typeof nv = {}, tt: typeof nv = {};
-	for (const m of mm) {
-		for (const [n, s] of Object.entries(m.declaration))
-			(s.kind !== SymbolKind.Variable || (s as Variable).from !== undefined ? nv :
-				s.decl ? dd : s.def || s.kind !== SymbolKind.Variable ? rr : tt)[n] ??= s;
-	}
-	return {
-		...getImplicitImports(mm, Wildcard.Export),
-		...rr, ...dd, ...nv
-	};
-}
-
 interface ImportNode { import?: Import, uri?: string }
 function join_importnode(mods: ImportNode[], scope?: AhkSymbol) {
 	if (scope) {
@@ -1875,69 +1957,26 @@ function join_importnode(mods: ImportNode[], scope?: AhkSymbol) {
 			(scope as ImportNode).import && ms.push(scope as ImportNode);
 		} while (scope = scope.parent);
 		if (ms.length)
-			ms.push(...mods), mods = ms;
+			mods = [...mods, ...ms.reverse()];
 	}
 	return mods;
 }
 
-function getImplicitImport(mods: ImportNode[], name: string, wildcard = Wildcard.Import, scope?: AhkSymbol): { node: AhkSymbol, mod: Module } | undefined {
-	const v1 = new Set<ImportNode>, v2 = new Set<ImportNode>, v3 = new Set<ImportNode>;
+function getImplicitImport(mods: ImportNode[], name: string, scope?: AhkSymbol): { node: AhkSymbol, mod: Module } | undefined {
 	if (ahkVersion >= alpha_31 && name[0] === '_')
 		return;
-	return (function traverse(mods: ImportNode[], wildcard: Wildcard, visted = v1) {
-		let ii, m, mm, t, w;
-		for (m of mods) {
-			if (!(ii = m.import) || visted.has(m)) continue; else visted.add(m);
-			for (let _i = ii.length; _i;) {
-				const i = ii[--_i];
-				if ((w = i.wildcard) < wildcard) continue;
-				ii.alias || resolveImports(getLexer(m.uri));
-				if (!(mm = i.mod) || v3.has(mm)) continue; else v3.add(mm);
-				const ms = mm.modules ?? [mm];
-				for (m of ms) {
-					if ((t = m.export?.[name])) {
-						if (t.kind === SymbolKind.Variable && (t as Variable).from === undefined)
-							i.wildcard = Wildcard.None, t = getModuleMember(mm, name) ?? t, i.wildcard = w;
-						return { node: t, mod: mm };
-					}
-				}
-				const r = traverse(ms, Wildcard.Export, v2) as { node: AhkSymbol, mod: Module };
-				if (r)
-					return r;
-			}
-		}
-	})(join_importnode(mods, scope), wildcard, wildcard === Wildcard.Export ? v2 : v1);
+	const node = getModuleMember({ name: '', modules: join_importnode(mods, scope) } as Module, name, AccessType.Implicit);
+	return node && { node, mod: getModule(node.uri!)! };
 }
 
 export function getImplicitImports(mods: ImportNode[], wildcard = Wildcard.Import, scope?: AhkSymbol, ...others: Record<string, AhkSymbol>[]): Record<string, AhkSymbol> {
-	const o: Record<string, AhkSymbol> = {}, p: typeof o = {};
-	const v1 = new Set<ImportNode>, v2 = new Set<ImportNode>, v3 = new Set<ImportNode>;
-	const prefix = ahkVersion >= alpha_31 ? '_' : '';
-	(function traverse(mods: ImportNode[], wildcard: Wildcard, visted = v1) {
-		let ee, ii, m, mm, t, w;
-		for (m of mods) {
-			if (!(ii = m.import) || visted.has(m)) continue; else visted.add(m);
-			for (let _i = ii.length; _i;) {
-				const i = ii[--_i];
-				if ((w = i.wildcard) < wildcard) continue;
-				ii.alias || resolveImports(getLexer(m.uri));
-				if (!(mm = i.mod) || v3.has(mm)) continue; else v3.add(mm);
-				const ms = mm.modules ?? [mm];
-				i.wildcard = Wildcard.None;
-				for (m of ms)
-					for (const k in ee = m.export)
-						if (k[0] !== prefix && !(k in o) && (
-							(t = ee[k]).kind !== SymbolKind.Variable ||
-							(t as Variable).from !== undefined ||
-							(t = getModuleMember(mm, k) ?? (p[k] ??= t, null))
-						)) o[k] = t;
-				traverse(ms, Wildcard.Export, v2);
-				i.wildcard = w;
-			}
-		}
-	})(join_importnode(mods, scope), wildcard, wildcard === Wildcard.Export ? v2 : v1);
-	delete o[''];
-	return Object.assign(p, ...others, o);
+	const o: Record<string, AhkSymbol> = {};
+	const r = getModuleMembers({ name: '', modules: join_importnode(mods, scope) } as Module,
+		AccessType.Implicit | (wildcard === Wildcard.Export ? AccessType.Export : 0));
+	Object.assign(o, ...others);
+	for (const [k, v] of r)
+		o[k] = v;
+	return o;
 }
 
 function moduleInclude(mod: Module, m: Module) {
