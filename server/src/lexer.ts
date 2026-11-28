@@ -317,7 +317,7 @@ export class Lexer implements Module {
 					switch ((tk = tokens[i]).type) {
 						case TokenType.Identifier:
 							if (tk.topofline > 0) {
-								if (i < l - 4 && tk.content === 'class' && (lk = tokens[i + 1]).topofline === 0 &&
+								if (i < l - 4 && (lk = tokens[i + 1]).topofline === 0 && ((_low = tk.content.toLowerCase()) === 'class' || _low === 'struct') &&
 									(lk.type === TokenType.Identifier || isIdentifier(lk.content))) {
 									tk.type = TokenType.Reserved;
 									break;
@@ -342,7 +342,7 @@ export class Lexer implements Module {
 									tn.static = isstatic, tn.full = `(${cls.join('.')}) ${isstatic ? 'static ' : ''}` + tn.name;
 									if ((_cm = comments[tn.selectionRange.start.line]))
 										set_detail(_cm.symbol = tn, _cm);
-									_parent.children?.push(tn), tn.children = [];
+									_parent.children?.push(tn), tn.children = [], is_builtin && (tn.is_builtin = true);
 									if (!_parent.since) {
 										(isstatic ? _parent.property : _parent.$property!)[_low] ??= tn;
 										(this.object.property[_low] ??= []).push(tn);
@@ -396,7 +396,7 @@ export class Lexer implements Module {
 										++j, parse_types(fn);
 									else fn.range.end = this.document.positionAt(lk.offset + lk.length);
 									fn.full += ` => ${joinTypes(fn.type_annotations) || 'void'}`;
-									tk.symbol = tk.definition = fn, fn.decl = fn.def = true;
+									tk.symbol = tk.definition = fn, fn.decl = fn.def = true, is_builtin && (fn.is_builtin = true);
 									if (!META_FUNCNAME.includes(_low = fn.name.toUpperCase(), metafnIndex))
 										tk.semantic = {
 											type: blocks ? SemanticTokenTypes.method : SemanticTokenTypes.function,
@@ -416,11 +416,11 @@ export class Lexer implements Module {
 										if (decl[_low])
 											(decl[_low] as Property).call = fn;
 										else decl[_low] = fn;
-									} else if (!blocks)
+									} else if (!blocks && is_builtin)
 										inactiveVars[_low] = fn.since!;
 								} else if (!blocks && (['=>', ':', ','].includes(lk.content) || lk.topofline)) {
 									const tn = createVar(tk.content, SymbolKind.Variable, rg = make_range(tk.offset, tk.length));
-									tk.symbol = tk.definition = tn, tn.assigned = tn.decl = tn.def = true;
+									tk.symbol = tk.definition = tn, tn.assigned = tn.decl = tn.def = true, is_builtin && (tn.is_builtin = true);
 									if ((_cm = comments[tn.selectionRange.start.line]))
 										set_detail(_cm.symbol = tn, _cm);
 									if (['=>', ':'].includes(lk.content))
@@ -431,7 +431,8 @@ export class Lexer implements Module {
 									_parent.children!.push(tn);
 									if (!tn.since) {
 										_parent.property[_low] ??= tn;
-									} else inactiveVars[_low] = tn.since;
+									} else if (is_builtin)
+										inactiveVars[_low] = tn.since;
 								}
 							}
 							i = j + 1, isstatic = false;
@@ -443,8 +444,9 @@ export class Lexer implements Module {
 							}
 						// fall through
 						case TokenType.Reserved:
-							if ((_low = tk.content.toLowerCase()) === 'class') {
+							if ((_low = tk.content.toLowerCase()) === 'class' || _low === 'struct') {
 								let extends_ = '';
+								const is_struct = _low === 'struct';
 								const cl = DocumentSymbol.create((tk = tokens[++i]).content, undefined, SymbolKind.Class,
 									make_range(tokens[i - 1].offset, 0), make_range(tk.offset, tk.length), []) as ClassNode;
 								j = i + 1, cls.push(cl.name), is_builtin && (cl.is_builtin = true);
@@ -478,7 +480,8 @@ export class Lexer implements Module {
 									while ((++j) < l && (lk = tokens[j]).content !== '{')
 										extends_ += lk.content;
 									cl.extends = extends_;
-								}
+								} else if (is_struct)
+									cl.extends = 'struct', cl.extendsuri = ahkVars.STRUCT?.uri ?? ahkModule.uri;
 								if ((_cm = comments[cl.selectionRange.start.line]))
 									set_detail(_cm.symbol = cl, _cm);
 								cl.full = cls.join('.'), cl.property = {}, cl.prototype =
@@ -492,7 +495,7 @@ export class Lexer implements Module {
 									inactiveVars[_low] = cl.since;
 								blocks++, p.push(_parent), _parent = cl;
 								i = j + 1;
-							} else if (tk.topofline && 'global,static'.includes(_low = tk.content.toLowerCase()) &&
+							} else if (tk.topofline && 'global,static'.includes(_low) &&
 								(!blocks || _low !== 'global') && (lk = tokens[i + 1])?.topofline === 0 &&
 								(lk.type === TokenType.Identifier || isIdentifier(lk.content)))
 								i++, isstatic = _low === 'static';
