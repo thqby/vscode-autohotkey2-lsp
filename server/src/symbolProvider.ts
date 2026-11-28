@@ -627,7 +627,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 							if (ts.some(it => it === VARREF || it === ANY || it.data === VARREF))
 								return;
 							if (ahkVersion >= alpha_3 + 7 && ts.some(it =>
-								getClassMember(lex, it, '__value', false)))
+								getClassMember(lex, it, '__value', null)))
 								return;
 							const lk = lex.tokens[paraminfo.comma[index]]?.previous_token;
 							if (lk)
