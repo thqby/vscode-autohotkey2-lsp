@@ -7315,7 +7315,7 @@ export function isContinuousLine(lk: Token, tk: Token, parent?: AhkSymbol): bool
 }
 
 export function isIdentifier(s: string) {
-	return !/[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]/.test(s);
+	return s.length !== 0 && !/[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]/.test(s);
 }
 
 function isIdentifierChar(code: number) {
