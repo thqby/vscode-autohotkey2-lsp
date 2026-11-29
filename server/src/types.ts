@@ -41,9 +41,9 @@ export interface CallSite extends AhkSymbol {
 
 export interface ClassNode extends AhkSymbol {
 	base?: AhkSymbol
-	full: string
 	extends: string
 	extendsuri?: string
+	full: string
 	prototype?: ClassNode
 	property: Record<string, FuncNode | ClassNode | Variable>
 	$property?: Record<string, FuncNode | ClassNode | Variable> // aliases for prototype.property
@@ -53,6 +53,7 @@ export interface ClassNode extends AhkSymbol {
 	static?: boolean	// not use
 	generic_types?: (string | AhkSymbol)[][]
 	type_params?: Record<string, AhkSymbol>
+	typed_prop?: Variable[]
 }
 
 export interface Context {
@@ -145,8 +146,9 @@ export interface FuncNode extends AhkSymbol {
 	closure?: boolean
 	construct?: string
 	params: Variable[]
-	param_offsets: number[]
 	param_def_len: number
+	param_offsets: number[]
+	param_optional?: number
 	global: Record<string, Variable>
 	local: Record<string, Variable>
 	eval?: boolean

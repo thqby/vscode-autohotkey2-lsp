@@ -403,7 +403,7 @@ export async function completionProvider(params: CompletionParams, _token: Cance
 						if (fn.kind === SymbolKind.Class) {
 							if (ci.kind === SymbolKind.Property)
 								fn = getClassMember(getLexer(fn.uri), fn, '__item', false) as FuncNode;
-							else fn = getClassConstructor(fn as unknown as ClassNode) as FuncNode;
+							else fn = getClassConstructor(fn as unknown as ClassNode)?.node as FuncNode;
 						}
 						const param = fn?.params?.[index];
 						if (!param) continue;

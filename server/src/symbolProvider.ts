@@ -4,8 +4,8 @@ import {
 	ANY, ASSIGN_TYPE, AhkSymbol, CallSite, ClassNode, DiagnosticSeverity, DiagnosticTag, FuncNode, FuncScope, Lexer, Maybe, Module, Property, SK2STT,
 	SUPER, SemanticToken, SemanticTokenModifiers, SemanticTokenTypes, SymbolKind, THIS, Token, TokenType, UNSET, URI, UnsetKind, VARREF, VOID, Variable, ZERO_RANGE,
 	ahkVars, ahkVersion, ahkWinapi, alpha_3, checkDupError, configCache, decltypeExpr, decltypeReturns, diagnostic, enumFiles, findClass, getAllModules,
-	getClassBase, getClassMember, getClassMembers, getImplicitImports, getLexer, collectImportedModules, getParamCount, getWorkspaceFile, hint, inactiveVars,
-	includedCache, invokeCheck, isContinuousLine, lexers, openFile, resolveVarAlias, sym_related_msg, sym_type, utils, warn, workspaceFolders,
+	getClassBase, getClassConstructor, getClassMember, getClassMembers, getImplicitImports, getLexer, collectImportedModules, getParamCount, getWorkspaceFile, hint, inactiveVars,
+	includedCache, invokeCheck, isContinuousLine, lexers, openFile, resolveVarAlias, sym_related_msg, sym_type, utils, warn, workspaceFolders, transformSignature,
 } from './common';
 
 export function symbolProvider(params: DocumentSymbolParams, token?: CancellationToken): SymbolInformation[] {
@@ -578,21 +578,20 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		}
 	}
 
-	function checkParamInfo(lex: Lexer, node: FuncNode, info: CallSite, that?: ClassNode, is_construct?: boolean) {
+	function checkParamInfo(lex: Lexer, node: FuncNode, info: CallSite, that?: ClassNode, is_constructor?: boolean) {
 		const { paraminfo } = info;
 		let params, tr = UnsetKind.None;
 		if (!paraminfo || !invokeCheck) return;
-		if (is_construct === undefined && node?.kind === SymbolKind.Class) {
-			const cls = node as unknown as ClassNode, ll = getLexer(node.uri) ?? lex;
-			node = getClassMember(ll, cls, 'call', true) as FuncNode;
-			if ((is_construct = node?.construct !== undefined))
-				node = (getClassMember(ll, cls.prototype!, node.construct || '__new', true) ?? node) as FuncNode;
-			else that ??= cls;
+		if (is_constructor === undefined && node?.kind === SymbolKind.Class) {
+			const r = getClassConstructor(node as unknown as ClassNode, getLexer(node.uri) ?? lex);
+			if (!r) return;
+			({ node, cls: that, is_constructor } = r);
 		}
 		if (!(params = node?.params)) return;
+		if (that) node = transformSignature(node, that);
 		const { ParamCount: fPC, ByrefParam: fBP, ReturnUnset: fRU, ReturnVoid: fRV } = invokeCheck;
 		if (fPC || fBP && node.hasref) {
-			const { max, min } = getParamCount(node), l = params.length - (node.variadic ? 1 : 0);
+			const { max, min, zero } = getParamCount(node), l = params.length - (node.variadic ? 1 : 0);
 			const _miss: Record<number, boolean> = {};
 			let { count, miss } = paraminfo, index;
 			miss = [...miss];
@@ -602,15 +601,16 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 					break;
 				}
 			}
-			if ((count < min && !paraminfo.unknown) || count > max)
-				fPC && lex.diagnostics.push({
-					message: diagnostic.paramcounterr(min === max ? min : max === Infinity ? `${min}+` : `${min}-${max}`, count),
-					range: info.range, severity: DiagnosticSeverity.Error
+			if (fPC && (count > max || count < min && !paraminfo.unknown && !count !== zero))
+				lex.diagnostics.push({
+					message: diagnostic.paramcounterr(min === max ? zero ? `0 | ${min}` : min :
+						max === Infinity ? `${min}+` : `${min}-${max}`, count),
+					range: info.selectionRange, severity: DiagnosticSeverity.Error
 				});
 			for (index of miss) {
 				if (index >= l)
 					break;
-				if (_miss[index] = true, fPC && param_is_miss(params, index))
+				if (_miss[index] = true, fPC && !zero && param_is_miss(params, index))
 					lex.addDiagnostic(diagnostic.missingparam(),
 						paraminfo.comma[index] ?? lex.document.offsetAt(info.range.end), 1);
 			}
@@ -686,7 +686,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 			return ret;
 		}
 		function test_returns() {
-			if (is_construct)
+			if (is_constructor)
 				return false;
 			switch (tr = node.unset_kind!) {
 				case undefined: break;

@@ -2952,8 +2952,8 @@ export class Lexer implements Module {
 									let pp = tk.offset + 1, _tp: Token | undefined;
 									const _p = _parent, static_init = (currsymbol as ClassNode).property.__INIT as FuncNode;
 									const scl = static_init.children!.length;
-									delete v.def;
-									v.typed = true;
+									v.def = undefined, v.typed = true;
+									((currsymbol as ClassNode).prototype!.typed_prop ??= []).push(v);
 									lk = tk, tk = get_next_token(), err = '';
 									const bb = tk.offset;
 									if (isIdentifier(tk.content)) {
@@ -3012,7 +3012,8 @@ export class Lexer implements Module {
 										static_init.children?.splice(scl);
 										v.def = false;
 									}
-								}
+								} else if (tk.content === ':')
+									err = diagnostic.propdeclaraerr();
 								err && _this.addDiagnostic(err, llk.offset);
 								if (tk.content === '}' || tk.topofline && isIdentifier(tk.content)) {
 									lk = EMPTY_TOKEN, next = false;
@@ -7577,6 +7578,61 @@ export function getImportPath(lex: Lexer) {
 		}
 		return dirs;
 	})();
+}
+
+export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
+	let fn = method as FuncNode;
+	if (method.is_builtin && !method.static) {
+		switch (method.parent?.name) {
+			case 'Func':
+				switch (method.name) {
+					case 'Bind': {
+						const b = (fn = that as FuncNode).full.indexOf('(', that.name ? 1 : 0);
+						return {
+							...method,
+							full: `(Func) Bind${fn.full.slice(b, b + fn.param_def_len)} => BoundFunc`,
+							param_def_len: fn.param_def_len,
+							param_offsets: fn.param_offsets,
+							param_optional: fn.params.length,
+							params: fn.params,
+							hasref: fn.hasref,
+							variadic: fn.variadic,
+							overload_params: fn.overload_params,
+							overloads: fn.overloads
+						} as FuncNode;
+					}
+					case 'Call': return that as FuncNode;
+				}
+				break;
+			case 'Struct':
+				if (method.name === '__New') {
+					let cls = that as ClassNode;
+					const bases = [], lex = getLexer(cls.uri);
+					do {
+						bases.push(cls);
+					} while ((cls = getClassBase(cls, lex) as ClassNode) && !bases.includes(cls));
+					fn = {
+						...fn,
+						param_def_len: 2,
+						param_offsets: [],
+						params: bases.reverse().flatMap(c => c.typed_prop ?? []),
+						variadic: false
+					};
+					let full = '';
+					fn.params.forEach(p => {
+						fn.param_offsets.push(full.length), full += `, ${p.name}`;
+					});
+					fn.full = `(${that.full}) __New(${full.substring(2)}) => void`;
+					if (full) {
+						fn.overloads = '__New() => void';
+						fn.param_def_len = full.length;
+						fn.param_optional = 0;
+					}
+					return fn;
+				}
+		}
+	}
+	return fn;
 }
 
 //#region version

@@ -1,8 +1,8 @@
 import { CancellationToken, Hover, HoverParams } from 'vscode-languageserver';
 import {
 	AhkSymbol, ClassNode, FuncNode, Lexer, Maybe, ScopeType, SemanticTokenTypes, SymbolKind, Variable,
-	findSymbols, generateTypeAnnotation, getClassBase, getClassMember, getLexer, getOverloads, getSymbolDetail,
-	hoverCache, joinTypes, lexers, resolveVarAlias
+	findSymbols, generateTypeAnnotation, getClassBase, getClassConstructor, getClassMember, getLexer,
+	getOverloads, getSymbolDetail, hoverCache, joinTypes, lexers, resolveVarAlias, transformSignature
 } from './common';
 
 
@@ -40,10 +40,13 @@ export async function hoverProvider(params: HoverParams, token: CancellationToke
 		const ll = getLexer(nodes[0].uri) ?? lex;
 		if ((context.kind === SymbolKind.Method && !context.text || context.token.callsite)) {
 			let { node: s, parent: p } = nodes[0];
-			if (s.kind === SymbolKind.Class)
-				s = getClassMember(ll, p = s, 'call', true) ?? s;
-			if ((s as FuncNode).construct !== undefined && (p = (p as ClassNode)?.prototype))
+			if (s.kind === SymbolKind.Class) {
+				const r = getClassConstructor(s as ClassNode, ll);
+				if (r)
+					({ node: s, cls: p } = r);
+			} else if ((s as FuncNode).construct !== undefined && (p = (p as ClassNode)?.prototype))
 				s = getClassMember(ll, p, (s as FuncNode).construct || '__new', true) ?? s;
+			if (p) s = transformSignature(s, p);
 			nodes[0].node = s;
 		}
 		const { node, scope_type } = nodes[0], fn = node as FuncNode;

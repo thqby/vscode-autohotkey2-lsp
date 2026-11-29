@@ -24,7 +24,7 @@ export function inlayHintProvider(params: InlayHintParams, token?: CancellationT
 		if (!pi?.count || !tk.definition) return;
 		let node = resolveVarAlias(tk.definition) as FuncNode, params;
 		if (node?.kind === SymbolKind.Class)
-			node = getClassConstructor(node as unknown as ClassNode) as FuncNode;
+			node = getClassConstructor(node as unknown as ClassNode)?.node as FuncNode;
 		if (!(params = node?.params)) return;
 		let { count, miss: arr } = pi, ll = getLexer(node.uri), n;
 		for (arr = [...arr]; (n = arr.pop()) === --count;);

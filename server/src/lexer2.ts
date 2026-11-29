@@ -677,7 +677,7 @@ function decltypeByref(sym: Variable, lex: Lexer, _this?: ClassNode) {
 					break;
 				if (iscall) {
 					if (n.kind === SymbolKind.Class)
-						n = getClassConstructor(n as ClassNode);
+						n = getClassConstructor(n as ClassNode)?.node;
 					else if ((n as FuncNode).construct !== undefined)
 						n = getClassMember(lex, cls.prototype!, (n as FuncNode).construct || '__new', true) ?? n;
 					else if (n.kind === SymbolKind.Property || (n as FuncNode).eval) {
@@ -1314,10 +1314,18 @@ export function getClassBase(node: AhkSymbol, lex?: Lexer) {
 }
 
 export function getClassConstructor(cls: ClassNode, lex?: Lexer) {
-	const fn = getClassMember(lex ??= getLexer(cls.uri), cls, 'call', true) as FuncNode;
-	if (fn?.construct !== undefined)
-		return getClassMember(lex, cls.prototype!, fn.construct || '__new', true) ?? fn;
-	return fn;
+	let node, is_constructor;
+	lex ??= getLexer(cls.uri);
+	do {
+		node = getClassMember(lex, cls, 'call', true);
+	} while (node?.kind === SymbolKind.Class && (cls = node as ClassNode));
+	if ((node as FuncNode)?.construct !== undefined && cls.prototype) {
+		const f = getClassMember(lex, cls.prototype, (node as FuncNode).construct || '__new', true);
+		if (f)
+			node = f, cls = cls.prototype, is_constructor = true;
+	}
+	if (node?.kind === SymbolKind.Method)
+		return { node: node as FuncNode, cls, is_constructor };
 }
 
 export function getClassMember(lex: Lexer, node: AhkSymbol, name: string, ismethod: boolean | null, bases?: (ClassNode | null)[]): AhkSymbol | undefined {
@@ -1552,8 +1560,8 @@ export function getOverloads(fn: FuncNode) {
 }
 
 export function getParamCount(fn: FuncNode) {
-	const params = fn.params;
-	let min = params.length, max = min;
+	const { has_this_param, param_optional, params } = fn;
+	let min = params.length, max = min, zero;
 	if (fn.variadic) {
 		max = Infinity;
 		if (min > 0 && params[min - 1].arr)
@@ -1564,7 +1572,11 @@ export function getParamCount(fn: FuncNode) {
 	for (let i = 0; i < min; ++i)
 		if (params[i].defaultVal === false)
 			--min;
-	return { min, max, has_this_param: fn.has_this_param };
+	if (param_optional === 0)
+		zero = true;
+	else if (min <= param_optional!)
+		min = 0;
+	return { min, max, has_this_param, zero };
 }
 
 export function getSymbolDetail(sym: AhkSymbol, lex?: Lexer, remove_re?: RegExp): string | MarkupContent {

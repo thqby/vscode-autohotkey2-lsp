@@ -3,7 +3,7 @@ import {
 	ANY, AhkSymbol, ClassNode, FuncNode, Lexer, Maybe, ParamInfo, SymbolKind, Variable,
 	builtinLexs, decltypeExpr, decltypeInvoke, decltypeReturns, generateTypeAnnotation, getCallInfo,
 	getClassConstructor, getClassMember, getClassOwnProp, getLexer, getOverloads, getSymbolDetail, lexers,
-	matchOverloads
+	matchOverloads, transformSignature
 } from './common';
 
 let cache: {
@@ -103,28 +103,32 @@ export async function signatureProvider(params: SignatureHelpParams, token: Canc
 					break;
 			}
 			function add_cls() {
-				let n: AhkSymbol | undefined;
-				const cls = it as ClassNode;
+				let n: AhkSymbol | undefined, cls = it as ClassNode;
 				if (!(n = getClassMember(lex, cls, prop, iscall)))
 					return;
 				if (iscall) {
-					if (n.kind === SymbolKind.Class)
-						n = getClassConstructor(n as ClassNode);
-					else if ((n as FuncNode).construct !== undefined) {
-						let proto: AhkSymbol | undefined = cls.prototype, has_new;
+					if (n.kind === SymbolKind.Class) {
+						const r = getClassConstructor(n as ClassNode);
+						if (!r) return;
+						({ node: n, cls } = r);
+					} else if ((n as FuncNode).construct !== undefined) {
+						let proto: AhkSymbol | undefined = cls.prototype, t;
 						if (!proto) {
 							proto = getClassOwnProp(lex, cls, 'PROTOTYPE');
 							if (proto?.kind === SymbolKind.Property) {
 								decltypeReturns(proto, lex).forEach(it => {
-									it = getClassMember(getLexer(it.uri) ?? lex, it, '__new', true)!;
-									it && nodes.push({ node: has_new = it, needthis, uri: it.uri! });
+									t = getClassMember(getLexer(it.uri) ?? lex, it, '__new', true)!;
+									if (t) {
+										t = transformSignature(t, it), proto = undefined;
+										nodes.push({ node: t, needthis, uri: t.uri! });
+									}
 								});
-								if (has_new) return;
+								if (!proto) return;
 								proto = undefined;
 							}
 						}
-						if (proto)
-							n = getClassMember(lex, proto, (n as FuncNode).construct || '__new', true) ?? n;
+						if ((t = proto && getClassMember(lex, proto, (n as FuncNode).construct || '__new', true)))
+							n = t, cls = proto as ClassNode;
 					} else if (n.kind === SymbolKind.Property || (n as FuncNode).eval) {
 						let tps: AhkSymbol[] | Set<AhkSymbol> = decltypeReturns(n, getLexer(n.uri) ?? lex, cls);
 						if (n.kind === SymbolKind.Property && (n as FuncNode).eval)
@@ -132,14 +136,8 @@ export async function signatureProvider(params: SignatureHelpParams, token: Canc
 						return tps.forEach(it => add(it, 'call', -1));
 					} else if (fn && prop === 'bind') {
 						if (set.has(fn)) return; else set.add(fn);
-						const b = fn.full.indexOf('(', fn.name ? 1 : 0);
-						fn = {
-							...fn, name: n.name, detail: n.markdown_detail === undefined ? n.detail : undefined,
-							full: `(Func) Bind${fn.full.slice(b, b + fn.param_def_len)} => BoundFunc`,
-							markdown_detail: n.markdown_detail
-						};
-						n = fn;
 					}
+					n = transformSignature(n, cls);
 				} else if (n.kind === SymbolKind.Class)
 					n = getClassMember(lex, n, '__item', false);
 				else if (n.kind !== SymbolKind.Property)
