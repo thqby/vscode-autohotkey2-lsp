@@ -71,8 +71,7 @@ async function initEnv(samefolder: boolean): Promise<boolean> {
 	await updateRCData();
 	if (samefolder)
 		return true;
-	for (const uri in lexers) {
-		const lex = lexers[uri];
+	for (const lex of Object.values(lexers)) {
 		if (!lex.d) {
 			lex.initLibDirs();
 			if (Object.keys(lex.include).length || lex.diagnostics.length)
@@ -107,13 +106,11 @@ async function changeInterpreter(oldpath: string, newpath: string) {
 		return false;
 	if (samefolder)
 		return true;
-	documents.keys().forEach(uri => {
-		const lex = lexers[uri.toLowerCase()];
-		if (!lex) return;
+	for (const lex of Object.values(lexers)) {
 		lex.initLibDirs(lex.scriptdir);
 		if (configCache.AutoLibInclude & 1)
 			parseProject(lex.uri);
-	});
+	}
 	return true;
 }
 

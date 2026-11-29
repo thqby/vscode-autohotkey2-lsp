@@ -173,6 +173,12 @@ export class Lexer implements Module {
 	dlldir = new Map<number, string>();
 	dllpaths: string[] = [];
 	document: TextDocument;
+	// entry: {
+	// 	main?: string,
+	// 	main_set_by?: number,
+	// 	init?: string,
+	// 	init_set_by?: number,
+	// } = {};
 	explicitContext?: boolean;
 	findToken: (offset: number, ignore?: boolean) => Token;
 	folding_ranges: FoldingRange[] = [];
