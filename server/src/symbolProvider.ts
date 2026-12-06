@@ -475,7 +475,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 							}
 						}
 						n.uri ??= n.parent?.uri;
-						checkParamInfo(lex, n as FuncNode, t, that ?? obj, cc);
+						checkParamInfo(lex, n as FuncNode, t, t.that = that ?? obj, cc);
 						if (!nk) return;
 						tk = nk;
 					} else obj = n as ClassNode;

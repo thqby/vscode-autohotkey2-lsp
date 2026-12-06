@@ -37,6 +37,7 @@ export interface CallSite extends AhkSymbol {
 	offset?: number
 	paraminfo?: ParamInfo
 	outer?: AhkSymbol
+	that?: AhkSymbol
 }
 
 export interface ClassNode extends AhkSymbol {

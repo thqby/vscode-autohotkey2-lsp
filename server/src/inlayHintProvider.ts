@@ -1,5 +1,5 @@
 import { CancellationToken, InlayHint, InlayHintParams } from 'vscode-languageserver';
-import { ClassNode, configCache, escape_str, FuncNode, getClassConstructor, getLexer, getOverloads, getSymbolInfo, lexers, matchOverloads, resolveVarAlias, SymbolKind, Token, TokenType } from './common';
+import { ClassNode, configCache, escape_str, FuncNode, getClassConstructor, getLexer, getOverloads, getSymbolInfo, lexers, matchOverloads, resolveVarAlias, SymbolKind, Token, TokenType, transformSignature } from './common';
 
 export function inlayHintProvider(params: InlayHintParams, token?: CancellationToken) {
 	const { ParameterNames, SuppressWhenArgumentMatchesName } = configCache.InlayHints ?? {};
@@ -20,11 +20,15 @@ export function inlayHintProvider(params: InlayHintParams, token?: CancellationT
 	}
 	return result;
 	function paramNames(tk: Token) {
-		const { paraminfo: pi } = tk.callsite!;
+		const { paraminfo: pi, that } = tk.callsite!;
 		if (!pi?.count || !tk.definition) return;
 		let node = resolveVarAlias(tk.definition) as FuncNode, params;
-		if (node?.kind === SymbolKind.Class)
-			node = getClassConstructor(node as unknown as ClassNode)?.node as FuncNode;
+		if (node?.kind === SymbolKind.Class) {
+			const r = getClassConstructor(node as unknown as ClassNode);
+			if (!r) return;
+			node = transformSignature(r.node, r.cls);
+		} else if (that)
+			node = transformSignature(node, that);
 		if (!(params = node?.params)) return;
 		let { count, miss: arr } = pi, ll = getLexer(node.uri), n;
 		for (arr = [...arr]; (n = arr.pop()) === --count;);
