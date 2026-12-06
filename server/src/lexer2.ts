@@ -1572,10 +1572,10 @@ export function getParamCount(fn: FuncNode) {
 	for (let i = 0; i < min; ++i)
 		if (params[i].defaultVal === false)
 			--min;
-	if (param_optional === 0)
-		zero = true;
-	else if (min <= param_optional!)
-		min = 0;
+	if (has_this_param as unknown === 1)
+		min++, max++;
+	if (param_optional !== undefined)
+		zero = true, min <= param_optional && (min = 0);
 	return { min, max, has_this_param, zero };
 }
 

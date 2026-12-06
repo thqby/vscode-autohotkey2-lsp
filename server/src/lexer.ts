@@ -7601,13 +7601,18 @@ export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
 							param_offsets: fn.param_offsets,
 							param_optional: fn.params.length,
 							params: fn.params,
+							has_this_param: fn.has_this_param && 1 as unknown,
 							hasref: fn.hasref,
 							variadic: fn.variadic,
 							overload_params: fn.overload_params,
 							overloads: fn.overloads
 						} as FuncNode;
 					}
-					case 'Call': return that as FuncNode;
+					case 'Call':
+						fn = that as FuncNode;
+						if (fn.has_this_param)
+							return { ...fn, has_this_param: 1 as unknown } as FuncNode;
+						return fn;
 				}
 				break;
 			case 'Struct':

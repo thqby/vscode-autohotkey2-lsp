@@ -603,7 +603,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 			}
 			if (fPC && (count > max || count < min && !paraminfo.unknown && !count !== zero))
 				lex.diagnostics.push({
-					message: diagnostic.paramcounterr(min === max ? zero ? `0 | ${min}` : min :
+					message: diagnostic.paramcounterr(min === max ? zero && min ? `0 | ${min}` : min :
 						max === Infinity ? `${min}+` : `${min}-${max}`, count),
 					range: info.selectionRange, severity: DiagnosticSeverity.Error
 				});
