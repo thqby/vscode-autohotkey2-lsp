@@ -3699,7 +3699,8 @@ export class Lexer implements Module {
 											else { tk.topofline &&= -1; continue; }
 										} else if (byref === false)
 											vr.def = vr.assigned = true, vr.cached_types = [NUMBER];
-										else if (tk.content === '??' || tk.ignore && tk.content === '?')
+										else if (tk.content === '??' || tk.content === '?' && (
+											tk.ignore || input[tk.next_token_offset] === e && (tk.ignore = true)))
 											vr.returns = null;
 										else if (tk.content === '=>')
 											parse_func({ ...lk, content: '', length: 0 }, false,
