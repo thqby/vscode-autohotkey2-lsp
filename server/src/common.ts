@@ -634,8 +634,9 @@ export function parseInclude(lex: Lexer, dir: string, _set?: Set<Lexer>) {
 			if (!existsSync(path) || !(t = openFile(restorePath(path))))
 				continue;
 			(lexers[uri] = lex = new Lexer(t, dir)).parseScript();
-		} else if (lex.scriptdir.toLowerCase() !== l && (lex.initLibDirs(dir), lex.need_scriptdir) || lex.last_diags)
-			lex.parseScript(), _set.delete(lex);
+		} else if (lex.scriptdir.toLowerCase() !== l && (lex.initLibDirs(dir),
+			lex.need_scriptdir && (_set.delete(lex), true)) || lex.last_diags)
+			lex.parseScript();
 		_set.has(lex) || parseInclude(lex, dir, _set);
 	}
 	root && setTimeout(() => {
