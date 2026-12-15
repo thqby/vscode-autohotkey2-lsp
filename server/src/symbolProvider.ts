@@ -52,10 +52,10 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		if ((gvar[n] ?? null)?.def === undefined)
 			delete gvar[n];
 	const warnLocalSameAsGlobal = configCache.Warn?.LocalSameAsGlobal;
-	const result = result_ ?? [], unset_vars = new Map<Variable, Variable>();
+	const result = result_ ?? [], unset_vars = new Map<Variable, Variable>(), gu = new Set();
 	for (const [k, v] of Object.entries(mod.declaration)) {
 		let t = gvar[k]; 
-		t ?? (t = implicitVars[k], mod.importVar?.add(t));
+		t ?? (t = implicitVars[k], mod.importVar?.add(t)), gu.add(v);
 		if (t.kind === SymbolKind.Variable && !t.assigned && !v.decl && v.returns === undefined) {
 			const a = t.alias_to ?? t;
 			a.kind === SymbolKind.Variable && unset_vars.set(a, v);
@@ -63,7 +63,6 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		if (v.kind === SymbolKind.Variable ? t === v && (check_name(v), true) : t === v || (gvar[k] = v))
 			(v as Variable).from ?? result.push(v), (v as FuncNode).in_expr || unused.add(v), converttype(v, v);
 	}
-	const gu = new Set(unused);
 	flatTree(mod, implicitVars);
 	!lex.d && fns.push(function () {
 		const mm = mods.filter(m => m !== mod);

@@ -1523,7 +1523,7 @@ function getModuleMembers(mod: Module, type: AccessType, cache = new Map<string,
 			shadowed.add(k);
 	}
 	for (k of unsets)
-		if (!shadowed.has(k) && (Object.hasOwn(ahkVars, k) || ahkWinapi?.declaration[k]))
+		if (shadowed.has(k) || Object.hasOwn(ahkVars, k) || ahkWinapi?.declaration[k])
 			result.delete(k);
 	if (type === (AccessType.All | AccessType.Export))
 		cache.set(u, result);
