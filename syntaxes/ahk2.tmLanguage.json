@@ -1947,6 +1947,23 @@
     "pre_definition": {
       "patterns": [
         {
+          "match": "^[ \t]*((#)(?i:module))[ \t]+([[:alnum:]_]+)\\b([ \t]*\\*?((?i:lazy|norun)))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.ahk2"
+            },
+            "2": {
+              "name": "punctuation.definition.directive.ahk2"
+            },
+            "3": {
+              "name": "entity.name.type.module.ahk2"
+            },
+            "5": {
+              "name": "string.options.ahk2"
+            }
+          }
+        },
+        {
           "begin": "^[ \t]*((#)(?i:dllload|hotstring|include(again)?|mapcasesense|module|requires|errorstdout|definedefault(array|map|object)value|windowclass(gui|main)|singleinstance|targetcontrolerror|targetwindowerror))\\b",
           "beginCaptures": {
             "1": {

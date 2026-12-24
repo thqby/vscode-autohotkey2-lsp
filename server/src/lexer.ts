@@ -2403,7 +2403,23 @@ export class Lexer implements Module {
 							else vk = undefined, next = false;
 						} else if (!must && has_suffix_imps !== 0 && tk.topofline)
 							return false;	// import mod\n other
-						has_suffix_imps ??= next && !tk.topofline && tk.type === TokenType.BlockStart;
+						has_suffix_imps ??= next && !tk.topofline && (
+							tk.type === TokenType.BlockStart || (() => {
+								if (ahkVersion < alpha_31 + 10 || !must)
+									return false;
+								if (tk.type === TokenType.Identifier)
+									m = tk.content.toLowerCase();
+								else if (tk.content === '*')
+									m = input.substring(parser_pos, parser_pos + 5).trimEnd().toLowerCase();
+								else return false;
+								if (m === 'lazy' || m === 'norun') {
+									if (tk.type !== TokenType.Identifier)
+										tk.op_type = -1, nexttoken();
+									tk.semantic = SE_KEYWORD;
+									nexttoken();
+								}
+								return !tk.topofline && tk.type as TokenType === TokenType.BlockStart;
+							})());
 						if (vk && (has_suffix_imps === false || mk !== vk || has_suffix_imps && !le20)) {
 							mk.as = vr = createVar(vk.content, SymbolKind.Variable,
 								make_range(vk.offset, vk.length));
@@ -2832,9 +2848,11 @@ export class Lexer implements Module {
 								_this.addDiagnostic(diagnostic.acceptparams(tk.content, 1), tk.offset, tk.length, l);
 								break;
 							}
-							const rg = make_range(l.offset, l.length), name = l.content;
-							let mod = _this.curr_mod, o;
+							const rg = make_range(l.offset, l.length);
+							let mod = _this.curr_mod, name = l.content, o;
 							has_return = [return_index = undefined];
+							if (ahkVersion >= alpha_31 + 10 && name !== (m = name.replace(/[ \t]+\*?(lazy|norun)$/i, '')))
+								rg.end.character -= name.length - m.length, name = m;
 							if (!isIdentifier(name) || name[0] <= '9')
 								_this.diagnostics.push({ message: diagnostic.invalidsymbolname(), range: rg });
 							if (mod)
@@ -6402,7 +6420,7 @@ export class Lexer implements Module {
 				if (last_type === TokenType.Comma || last_type === TokenType.BracketStart)
 					space_before = false;
 			} else if (token_text === '*') {
-				if (last_text === ',')
+				if (last_text === ',' || ck.op_type === -1)
 					space_after = false;
 				else if (_this.tokens[ck.next_token_offset]?.type === TokenType.BracketEnd)
 					space_before = space_after = false;

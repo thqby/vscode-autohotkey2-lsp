@@ -12,6 +12,7 @@ import {
 } from './common';
 
 const classkw = ['struct', 'class'];
+const mod_opts = ['Lazy', 'NoRun'].map(label => ({ label }));
 export async function completionProvider(params: CompletionParams, _token: CancellationToken): Promise<Maybe<CompletionItem[]>> {
 	let { position, textDocument: { uri } } = params;
 	const lex = Lexer.curr = lexers[uri = uri.toLowerCase()], vars: Record<string, unknown> = {};
@@ -125,6 +126,8 @@ export async function completionProvider(params: CompletionParams, _token: Cance
 				let isdll = false;
 				switch (pt!.content.toLowerCase()) {
 					case '#import': return import_items();
+					case '#module':
+						return /[ \t*]/.test(token.content) ? mod_opts : undefined;
 					case '#dllload': isdll = true;
 					// fall through
 					case '#include':
@@ -947,8 +950,13 @@ export async function completionProvider(params: CompletionParams, _token: Cance
 				tt.content.toLowerCase() === 'export';
 		else if (tt?.paraminfo?.offset !== tk.next_token_offset)
 			mod = false;
-		if (mod === false)
+		if (mod === false) {
+			if (!token.prefix_is_whitespace && tt?.content === '*')
+				tt = tt.previous_token;
+			if (tt?.previous_token === tk)
+				return mod_opts;
 			return;
+		}
 		if (!mod) {
 			mod = lex.importMod?.[from?.toUpperCase()!];
 			if (!mod)
@@ -963,7 +971,7 @@ export async function completionProvider(params: CompletionParams, _token: Cance
 		const is_id = token.type !== TokenType.String;
 		let path = token.content.substring(is_id ? 0 : 1,
 			(offset ??= lex.document.offsetAt(position)) - token.offset);
-		if (is_id || isIdentifier(path)) {
+		if (is_id || !path || isIdentifier(path)) {
 			for (const l of traverseRelevance(lex))
 				for (const m of Object.values(l.module ?? {}))
 					add_item(m.name, CompletionItemKind.Module);
