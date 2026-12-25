@@ -1493,7 +1493,7 @@ function getModuleMembers(mod: Module, type: AccessType, cache = new Map<string,
 	for (const m of mods) {
 		if (hasExplicit)
 			for ([k, v] of Object.entries(get(m)))
-				if (prefix !== k[0] && (!(t = result.get(k)) || cmp(v, t)))
+				if (prefix !== k[0] && (!(t = result.get(k)) || cmpVarPriority(v, t)))
 					result.set(k, v);
 		if (!hasImplicit || !(t = m.import)) continue;
 		const l = imps.length;
@@ -1528,15 +1528,16 @@ function getModuleMembers(mod: Module, type: AccessType, cache = new Map<string,
 	if (type === (AccessType.All | AccessType.Export))
 		cache.set(u, result);
 	return result;
-	function cmp(a: Variable, b: Variable) {
-		if (a.kind !== SymbolKind.Variable) return true;
-		if (b.kind === SymbolKind.Variable) {
-			if (a.from !== undefined) return b.from === undefined;
-			if (a.decl && !a.is_global) return !b.decl || b.is_global;
-			if (a.def) return !b.def;
-		}
-		return false;
+}
+
+export function cmpVarPriority(a: Variable, b: Variable) {
+	if (a.kind !== SymbolKind.Variable) return true;
+	if (b.kind === SymbolKind.Variable) {
+		if (a.from !== undefined) return b.from === undefined;
+		if (a.decl && !a.is_global) return !b.decl || b.is_global;
+		if (a.def) return !b.def;
 	}
+	return false;
 }
 
 export function getOverloads(fn: FuncNode) {
