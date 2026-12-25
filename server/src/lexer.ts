@@ -7600,7 +7600,8 @@ export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
 							full: `(Func) Bind${fn.full.slice(b, b + fn.param_def_len)} => BoundFunc`,
 							param_def_len: fn.param_def_len,
 							param_offsets: fn.param_offsets,
-							param_optional: fn.params.length,
+							// every parameter is optional when binding, including the hidden `this` of a method
+							param_optional: fn.params.length + (fn.has_this_param ? 1 : 0),
 							params: fn.params,
 							has_this_param: fn.has_this_param && 1 as unknown,
 							hasref: fn.hasref,
