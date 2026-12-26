@@ -34,7 +34,8 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		let t;
 		d || lex && (lex.symbolInformation ?? getSymbolInfo(lex, undefined, undefined, fns, caches));
 		for (const k in dec) {
-			if (!(t = gvar[k]) || d || t.kind === SymbolKind.Variable && dec[k].kind !== SymbolKind.Variable)
+			if (!(t = gvar[k]) || d || t.kind === SymbolKind.Variable && (dec[k].kind !== SymbolKind.Variable ||
+				t.from === undefined && (dec[k] as Variable).from !== undefined))
 				gvar[k] = dec[k];
 			else if (t.kind === SymbolKind.Variable && (t.assigned ||= (dec[k] as Variable).assigned, dec[k].def))
 				t.def ??= false;
@@ -57,7 +58,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		let t = gvar[k]; 
 		t ?? (t = implicitVars[k], mod.importVar?.add(t));
 		if (t.kind === SymbolKind.Variable && !t.assigned && !v.decl && v.returns === undefined) {
-			const a = t.alias_to ?? t;
+			const a = resolveVarAlias(t);
 			a.kind === SymbolKind.Variable && unset_vars.set(a, v);
 		}
 		if (v.kind === SymbolKind.Variable ? t === v && (check_name(v), true) : t === v || (gvar[k] = v))
