@@ -3588,12 +3588,12 @@ class Float extends Number {
 }
 
 /** @since 2.1-alpha.23 */
-class Float32 extends Struct {
+struct Float32 {
 	__Value: Float
 }
 
 /** @since 2.1-alpha.23 */
-class Float64 extends Struct {
+struct Float64 {
 	__Value: Float
 }
 
@@ -4565,27 +4565,27 @@ class Integer extends Number {
 }
 
 /** @since 2.1-alpha.23 */
-class Int16 extends Struct {
+struct Int16 {
 	__Value: Integer
 }
 
 /** @since 2.1-alpha.23 */
-class Int32 extends Struct {
+struct Int32 {
 	__Value: Integer
 }
 
 /** @since 2.1-alpha.23 */
-class Int64 extends Struct {
+struct Int64 {
 	__Value: Integer
 }
 
 /** @since 2.1-alpha.23 */
-class Int8 extends Struct {
+struct Int8 {
 	__Value: Integer
 }
 
 /** @since 2.1-alpha.23 */
-class IntPtr extends Struct {
+struct IntPtr {
 	__Value: Integer
 }
 
@@ -4925,11 +4925,11 @@ class Struct extends Any {
 	static __Item[Length] => typeof Struct.Array<this>
 
 	/** @since 2.1-alpha.23 */
-	class Array<T> extends Struct {
+	struct Array<T, N = Integer> {
 		/**
 		 * 获取数组的长度.
 		 */
-		Length => Integer
+		Length => N
 
 		/**
 		 * 获取或设置数组元素的值.
@@ -4944,7 +4944,7 @@ class Struct extends Any {
 	 * 获取结构的指针类.
 	 * @returns {typeof Struct.Ptr<this>}
 	 */
-	class Ptr<T> extends Struct {
+	struct Ptr<T> {
 		Value: iptr
 
 		__Value {
@@ -4982,17 +4982,17 @@ class TypeError extends Error {
 }
 
 /** @since 2.1-alpha.23 */
-class UInt16 extends Struct {
+struct UInt16 {
 	__Value: Integer
 }
 
 /** @since 2.1-alpha.23 */
-class UInt32 extends Struct {
+struct UInt32 {
 	__Value: Integer
 }
 
 /** @since 2.1-alpha.23 */
-class UInt8 extends Struct {
+struct UInt8 {
 	__Value: Integer
 }
 

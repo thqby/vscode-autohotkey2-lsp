@@ -390,7 +390,7 @@ export class Lexer implements Module {
 										if (lk.content === '?')
 											lk.ignore = true, lk = tokens[++j], tn.defaultVal = null;
 										if (lk?.content === ':')
-											parse_types(tn);
+											parse_types(tn), isstatic || _parent.prototype!.typed_prop?.push(tn) && (tn.typed = true);
 										else lk = tokens[--j], tn.range.end = this.document.positionAt(lk.offset + lk.length);
 									}
 									if (readonly)
@@ -492,6 +492,7 @@ export class Lexer implements Module {
 									set_detail(_cm.symbol = cl, _cm);
 								cl.full = cls.join('.'), cl.property = {}, cl.prototype =
 									{ ...cl, detail: undefined, property: cl.$property = {} };
+								if (is_struct) cl.prototype.typed_prop = [];
 								cl.decl = cl.def = true;
 								_low = cl.name.toUpperCase();
 								_parent.children!.push(cl);
