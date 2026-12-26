@@ -232,7 +232,7 @@ export function decltypeExpr(lex: Lexer, tk: Token, end_pos: number | Position,
 					ret.data = INTEGER;
 					for (const v of lv.concat(rv))
 						if (v.type !== TokenType.Number) {
-							delete ret.data;
+							ret.data = undefined;
 						} else if (v.data === FLOAT) {
 							ret.data = FLOAT; break;
 						}

@@ -282,7 +282,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 								unset_vars.set(v, v);
 						}
 					}
-					delete fn.unresolved_vars;
+					fn.unresolved_vars = undefined;
 					break;
 				default: inherit = { ...vars }; break;
 			}
@@ -389,7 +389,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		const tk = tokens[document.offsetAt(it.selectionRange.start)];
 		if (!tk) return;
 		if (st === undefined)
-			delete tk.semantic;
+			tk.semantic = undefined;
 		else if (!tk.ignore) {
 			if (!(stk = tk.semantic)) {
 				tk.semantic = stk = { type: st };
@@ -559,7 +559,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 			if (cls.undefined)
 				delete cls.undefined[n];
 		} else {
-			delete cls.undefined;
+			cls.undefined = undefined;
 			if (l && l.d < 2)
 				cls.checkmember = false;
 			else {

@@ -385,8 +385,7 @@ export class Lexer implements Module {
 										tt.parent = tn, (tn as Property).get = tt, readonly = true, tt.has_this_param = true;
 										parse_types(tt), tn.type_annotations = tt.type_annotations, tn.range.end = tt.range.end;
 									} else {
-										delete fn.children;
-										delete fn.has_this_param;
+										fn.children = fn.has_this_param = undefined;
 										if (lk.content === '?')
 											lk.ignore = true, lk = tokens[++j], tn.defaultVal = null;
 										if (lk?.content === ':')
@@ -806,8 +805,8 @@ export class Lexer implements Module {
 					} as FuncNode;
 					fn.local = fn.declaration;
 					for (const p of params)
-						fn.local[p.name.toUpperCase()] = p;
-					delete fn.local[''];
+						if (p.name)
+							fn.local[p.name.toUpperCase()] = p;
 					return fn;
 				}
 				function skip_comment() {
@@ -828,7 +827,7 @@ export class Lexer implements Module {
 		} else {
 			const d_path = this.fsPath.replace(/\.\w+$/, '.d.ahk');
 			if (!this.fsPath.endsWith('2'))
-				delete this.actionwhenv1;
+				this.actionwhenv1 = undefined;
 			this.parseScript = function (): void {
 				input = this.document.getText(), input_length = input.length, includedir = this.scriptpath, dlldir = '';
 				begin_line = true, lst = { ...EMPTY_TOKEN }, currsymbol = last_comment_fr = maybev1 = undefined;
@@ -1068,7 +1067,7 @@ export class Lexer implements Module {
 			const blockpos: number[] = [], case_pos: number[] = [];
 			const baksym = currsymbol, oil = in_loop, oresult = result;
 			if (block_mode = true, mode & BlockType.Mask)
-				blockpos.push(parser_pos - 1), delete tk.data;
+				blockpos.push(parser_pos - 1), tk.data = undefined;
 			currsymbol = _parent, in_loop = false;
 			parse_brace();
 			currsymbol = baksym, in_loop = oil;
@@ -1194,7 +1193,7 @@ export class Lexer implements Module {
 					tk.skip_pos = parser_pos = nk.offset + 1;
 				} else parser_pos++;
 				tk.content += ':', tk.length++, tk.type = TokenType.Label, line_begin_offset = undefined;
-				delete tk.semantic;
+				tk.semantic = undefined;
 				if (maybe_default && (nk || tk.content.toLowerCase() === 'default:')) {
 					const last_case = case_pos.pop();
 					if (case_pos.push(tk.offset, tk.offset), last_case)
@@ -1874,7 +1873,7 @@ export class Lexer implements Module {
 									if (/[^\d]/.test(tk.content))
 										unexpected(tk);
 								} else
-									tk.ignore = true, tk.type = TokenType.Identifier, addlabel(tk), delete tk.semantic;
+									tk.ignore = true, tk.type = TokenType.Identifier, addlabel(tk), tk.semantic = undefined;
 								nexttoken(), next = false;
 							} else if (input[lk.offset + lk.length] === '(') {
 								const s: Token[] = [];
@@ -2345,9 +2344,9 @@ export class Lexer implements Module {
 					pi.name = from, mk.as ??= null;
 				} else {
 					_this.diagnostics.splice(dl);
-					ss.forEach(t => (delete t.as, delete t.semantic));
-					hs.forEach(t => delete t.has_warned);
-					us.forEach(t => delete t.unexpected_lf);
+					ss.forEach(t => t.as = t.semantic = undefined);
+					hs.forEach(t => t.has_warned = undefined);
+					us.forEach(t => t.unexpected_lf = undefined);
 				}
 				return r;
 
@@ -2491,7 +2490,7 @@ export class Lexer implements Module {
 						}
 						ue(tk), next = true, parse_expression();
 					}
-					must || (cm.forEach(t => delete t.paraminfo), delete bk.data);
+					must || (cm.forEach(t => t.paraminfo = undefined), bk.data = undefined);
 				}
 			}
 
@@ -2615,7 +2614,7 @@ export class Lexer implements Module {
 				} else pi.end = lk.offset + lk.length;
 				tn.range.end = document.positionAt(pi.end);
 				if (fc.ignore)
-					return delete fc.semantic, undefined;
+					return fc.semantic = undefined;
 				switch (kind) {
 					case SymbolKind.Method:
 						maybeclassprop(fc, pi.method = true)
@@ -2667,7 +2666,7 @@ export class Lexer implements Module {
 					const e = tokens[previous_pos];
 					if (t.content.length)
 						e.body_start = t.offset;
-					else delete t.body_start;
+					else t.body_start = undefined;
 					line_end_token = tk.previous_token;
 					next = tk.type === TokenType.Reserved && tk.content.toLowerCase() === 'else';
 					if (e.type === TokenType.Reserved && t === tk)
@@ -3070,8 +3069,7 @@ export class Lexer implements Module {
 								if (i > -1)
 									parser_pos = tk.offset + (tk.length = i), tk.content = tk.content.substring(0, i);
 								tk.type = TokenType.Identifier;
-								delete tk.semantic;
-								delete tk.data;
+								tk.semantic = tk.data = undefined;
 								next = false;
 								break;
 							}
@@ -3215,7 +3213,7 @@ export class Lexer implements Module {
 									if ((fc = lk).previous_token?.type === TokenType.Dot)
 										kind = SymbolKind.Method;
 									else if (input[lk.offset - 1] === '%' && fc.previous_token?.op_type === 1)
-										fc.ignore = delete fc.semantic;
+										fc.ignore = true, fc.semantic = undefined;
 								} else fc = { ...tk, content: '', length: 0, ignore: true };
 								parse_call(fc, '(', kind, rpair, end ?? (ternarys.length ? ':' : undefined));
 							}
@@ -4071,7 +4069,7 @@ export class Lexer implements Module {
 					children.forEach((it: AhkSymbol) => {
 						_low = it.name.toUpperCase();
 						if (META_FUNCNAME.includes(_low, metafnIndex))
-							delete (tokens[document.offsetAt(it.selectionRange.start)] ?? {}).semantic;
+							(tokens[document.offsetAt(it.selectionRange.start)] ?? {}).semantic = undefined;
 						if (it.children) {
 							const tc = it.static || it.kind === SymbolKind.Class ? sdec : dec;
 							const t = tc[_low] as Property;
@@ -4108,8 +4106,7 @@ export class Lexer implements Module {
 					children.push(...__init, ...cls.cache ?? [], ...cls.prototype!.cache ?? []);
 					cls.cache?.forEach(it => sdec[it.name.toUpperCase()] ??= it);
 					cls.prototype!.cache?.forEach(it => dec[it.name.toUpperCase()] ??= it);
-					delete cls.cache;
-					delete cls.prototype!.cache;
+					cls.cache = cls.prototype!.cache = undefined;
 				} else {
 					const fn = node as FuncNode, has_this_param = fn.has_this_param;
 					const dec = fn.declaration, local = fn.local ?? {}, global = fn.global ?? {};
@@ -5277,9 +5274,7 @@ export class Lexer implements Module {
 								callWithoutParentheses = enable || v === 'parentheses' && 1;
 								break;
 							case 'class-non-dynamic-member-check':
-								if (enable)
-									delete (currsymbol as ClassNode | undefined ?? _this).checkmember;
-								else (currsymbol as ClassNode | undefined ?? _this).checkmember = false;
+								(currsymbol as ClassNode | undefined ?? _this).checkmember = enable && undefined;
 								break;
 							case 'explicit-context-only':
 								_this.explicitContext = enable;
@@ -5647,7 +5642,7 @@ export class Lexer implements Module {
 			opt = { max_preserve_newlines: 1 };
 			space_in_other = true, indent_string = '\t';
 			format_mode = true;
-			delete params.format;
+			params.format = undefined;
 			for (const param of params) {
 				if (!param.range_offset)
 					continue;
@@ -6302,7 +6297,7 @@ export class Lexer implements Module {
 		}
 
 		function handle_comma() {
-			delete flags.ternary_depth;
+			flags.ternary_depth = undefined;
 			if (flags.mode === Mode.BlockStatement || flags.declaration_statement)
 				set_mode(Mode.Statement), indent();
 			if (last_type === TokenType.Identifier && WHITESPACE.includes(ck.prefix_is_whitespace || '\0') &&
@@ -6508,7 +6503,7 @@ export class Lexer implements Module {
 			format_disable_flag = false;
 			const [i, o] = flags.disable_start;
 			let l = output_lines.length, t, end;
-			delete flags.disable_start;
+			flags.disable_start = undefined;
 			if (flag)
 				end = input.lastIndexOf('\n', ck.offset);
 			else if (!ck.type)
@@ -7193,7 +7188,7 @@ export class Lexer implements Module {
 		force ||= this.is_virtual;
 		if (!force && (visted.get(this) ?? this.keepAlive(visted)))
 			return;
-		delete this.diag_timer;
+		this.diag_timer = undefined;
 		this.clearDiagnostics();
 		if (force || !this.workspaceFolder) {
 			visted.set(this, 0);

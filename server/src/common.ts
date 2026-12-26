@@ -471,7 +471,7 @@ export function updateConfig(config: LSConfig) {
 	try {
 		commentTags = config.CommentTags ? new RegExp(config.CommentTags, 'i') : undefined;
 	} catch (e) {
-		delete config.CommentTags;
+		config.CommentTags = undefined;
 		utils.showMessage(MessageType.Warning, setting.valueerr('CommentTags', 'RegExp',
 			(e as { message: string }).message));
 	}
@@ -480,8 +480,7 @@ export function updateConfig(config: LSConfig) {
 		const k = CompletionItemKind[kind as unknown as keyof typeof CompletionItemKind];
 		kindSortChar[k] = String.fromCharCode(0x20 + index);
 	});
-	delete kindSortChar[undefined!];
-	delete config.CompletionKindSortOrder;
+	config.CompletionKindSortOrder = undefined;
 	if (config.WorkingDirs instanceof Array)
 		config.WorkingDirs = config.WorkingDirs.map(dir =>
 			(dir = URI.file(dir.includes(':') ? dir : resolve(dir)).toString().toLowerCase())
