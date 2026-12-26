@@ -1921,6 +1921,7 @@ export function flatModule(mod: Module) {
 			set.add(t), mods.push(t);
 	if (mods.length > 1 && !mod.modules)
 		mod = createModules(mod.name, mods, mod.uri);
+	mod.modules?.sort((a, b) => ((b as Lexer).d ?? 0) - ((a as Lexer).d ?? 0));
 	return mod.flat = true, mod;
 }
 
