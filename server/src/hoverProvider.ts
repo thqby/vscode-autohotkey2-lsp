@@ -61,17 +61,19 @@ export async function hoverProvider(params: HoverParams, token: CancellationToke
 		} else if (fn.full) {
 			if (fn.param_def_len === fn.full.length - fn.full.indexOf('(', fn.name ? 1 : 0))
 				fn.full += ` => ${generateTypeAnnotation(fn, ll) || 'void'}`;
-			hover.push({ kind: 'ahk2', value: fn.full });
+			let s = fn.full;
 			const overloads = getOverloads(fn);
 			if (overloads) {
-				let n = 0, s = '';
+				let n = 0;
 				for (const f of overloads)
 					if (f.params[0]?.kind === SymbolKind.String)
 						n++;
 					else s += `\n${f.full}`;
 				if (n) s += ` (+${n} overload${n > 1 ? 's' : ''})`;
-				hover.at(-1)!.value += s;
 			}
+			if (fn.has_this_param as unknown === 1)
+				s = s.replaceAll(/.\(\)?/gm, s => s.at(-1) === ')' ? s.slice(0, -1) + 'this)' : s + 'this, ');
+			hover.push({ kind: 'ahk2', value: s });
 		}
 
 		let md = getSymbolDetail(node, ll);

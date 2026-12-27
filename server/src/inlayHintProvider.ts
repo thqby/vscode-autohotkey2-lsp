@@ -1,5 +1,5 @@
 import { CancellationToken, InlayHint, InlayHintParams } from 'vscode-languageserver';
-import { ClassNode, configCache, escape_str, FuncNode, getClassConstructor, getLexer, getOverloads, getSymbolInfo, lexers, matchOverloads, resolveVarAlias, SymbolKind, Token, TokenType, transformSignature } from './common';
+import { ClassNode, configCache, escape_str, FuncNode, getClassConstructor, getClassMember, getLexer, getOverloads, getSymbolInfo, lexers, matchOverloads, resolveVarAlias, SymbolKind, Token, TokenType, transformSignature } from './common';
 
 export function inlayHintProvider(params: InlayHintParams, token?: CancellationToken) {
 	const { ParameterNames, SuppressWhenArgumentMatchesName } = configCache.InlayHints ?? {};
@@ -27,15 +27,33 @@ export function inlayHintProvider(params: InlayHintParams, token?: CancellationT
 			const r = getClassConstructor(node as unknown as ClassNode);
 			if (!r) return;
 			node = transformSignature(r.node, r.cls);
-		} else if (that)
-			node = transformSignature(node, that);
+		} else {
+			let p, t;
+			if ((node as FuncNode).construct !== undefined && (p = (that as ClassNode)?.prototype)) {
+				if ((t = getClassMember(lex, p, (node as FuncNode).construct || '__new', true)))
+					node = t as FuncNode;
+				else p = that;
+			}
+			if ((p ??= that))
+				node = transformSignature(node, p);
+		}
 		if (!(params = node?.params)) return;
 		let { count, miss: arr } = pi, ll = getLexer(node.uri), n;
 		for (arr = [...arr]; (n = arr.pop()) === --count;);
 		(arr = [pi.offset, ...pi.comma]).length = ++count;
-		let ol = getOverloads(node);
+		if (!count) return;
+		let ol = getOverloads(node), fi = 0;
+		if (node.has_this_param as unknown === 1) {
+			const tk = tokens[tokens[arr.shift()!].next_token_offset];
+			fi = 1;
+			if (!SuppressWhenArgumentMatchesName || tk.type !== TokenType.Identifier || tk.content.toLowerCase() !== 'this')
+				result.push({
+					label: 'this:', paddingRight: true,
+					position: tk.pos ??= document.positionAt(tk.offset),
+				});
+		}
 		if (ol) {
-			n = matchOverloads(ol = [node, ...ol], count, lex, pi);
+			n = matchOverloads(ol = [node, ...ol], fi, lex, pi, count);
 			if (n !== undefined)
 				params = ol[n].params;
 		}

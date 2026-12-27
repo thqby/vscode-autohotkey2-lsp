@@ -1573,10 +1573,11 @@ export function getParamCount(fn: FuncNode) {
 	for (let i = 0; i < min; ++i)
 		if (params[i].defaultVal === false)
 			--min;
+	const m = min;
 	if (has_this_param as unknown === 1)
 		min++, max++;
 	if (param_optional !== undefined)
-		zero = true, min <= param_optional && (min = 0);
+		zero = true, m <= param_optional && (min = 0);
 	return { min, max, has_this_param, zero };
 }
 
@@ -1611,7 +1612,7 @@ export function getSymbolDetail(sym: AhkSymbol, lex?: Lexer, remove_re?: RegExp)
 	return '';
 }
 
-export function matchOverloads(fns: FuncNode[], param_count: number, lex: Lexer, pi?: ParamInfo, skip_min = false) {
+export function matchOverloads(fns: FuncNode[], fi: number, lex: Lexer, pi?: ParamInfo, param_count?: number, skip_min = false) {
 	const l = fns.length;
 	let r: number[] = [], r2: number[] = [], i;
 	for (i = 0; i < l; i++)
@@ -1621,11 +1622,11 @@ export function matchOverloads(fns: FuncNode[], param_count: number, lex: Lexer,
 	if (!pi) return;
 	const { tokens } = lex;
 	const po = [pi.offset, ...pi.comma, pi.end!];
-	for (i = 0; i < param_count; i++) {
+	for (i = fi; i < (param_count ??= pi.count); i++) {
 		const ft = tokens[tokens[po[i]]?.next_token_offset];
 		let et;
 		for (const index of r.splice(0)) {
-			const p = fns[index].params[i];
+			const p = fns[index].params[i - fi];
 			if (!p) { r2.push(index); continue; }
 			let tt;
 			if (p.kind === SymbolKind.String) {

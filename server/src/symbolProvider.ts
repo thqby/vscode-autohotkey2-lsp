@@ -441,7 +441,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 		'#checkmember'?: boolean
 	}
 
-	function resolvePropSemanticType(tk: Token, sem: SemanticToken, obj: ClassNode, that?: ClassNode) {
+	function resolvePropSemanticType(tk: Token, sem: SemanticToken, obj: ClassNode, that = obj) {
 		let n, t, kind, ps, name;
 		do {
 			name = tk.content.toUpperCase();
@@ -460,9 +460,11 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 					sem.type = SemanticTokenTypes.method, tk.definition = n;
 					if ((t = tk.callsite)) {
 						let tt, nk, cc;
-						if (cc = (n as FuncNode).construct !== undefined)
-							n = obj.prototype && getClassMember(lex, obj.prototype, (n as FuncNode).construct || '__new', true) || n;
-						else if (obj.property && n.full?.startsWith('(Object) DefineProp(')) {
+						t.that = that;
+						if (cc = (n as FuncNode).construct !== undefined) {
+							if (that.prototype && (tt = getClassMember(lex, that.prototype, (n as FuncNode).construct || '__new', true)))
+								that = that.prototype, n = tt;
+						} else if (obj.property && n.full?.startsWith('(Object) DefineProp(')) {
 							tt = tokens[tk.next_token_offset];
 							if (tt?.content === '(' && tk.offset + tk.length === tt.offset)
 								nk = tokens[tt.next_pair_pos!], tt = tokens[tt.next_token_offset];
@@ -474,15 +476,17 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 							}
 						}
 						n.uri ??= n.parent?.uri;
-						checkParamInfo(lex, n as FuncNode, t, t.that = that ?? obj, cc);
+						checkParamInfo(lex, n as FuncNode, t, that, cc);
 						if (!nk) return;
 						tk = nk;
-					} else obj = n as ClassNode;
+					} else if ((n as FuncNode).construct !== undefined)
+						obj = that = (obj.prototype && getClassMember(lex, obj.prototype, (n as FuncNode).construct || '__new', true) || n) as ClassNode;
+					else obj = that = n as ClassNode;
 					break;
 				case SymbolKind.Class:
 					sem.type = SemanticTokenTypes.class;
 					sem.modifier = (sem.modifier ?? 0) | SemanticTokenModifiers.readonly;
-					obj = n as ClassNode, tk.definition = n;
+					obj = that = n as ClassNode, tk.definition = n;
 					if ((t = tk.callsite)) checkParamInfo(lex, n as FuncNode, t);
 					break;
 				case SymbolKind.Property: {
@@ -492,12 +496,13 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 					tk.definition = n;
 					if (obj.range !== n.range || !(obj = obj.prototype!))
 						return;
+					that = obj;
 					break;
 				}
 				case SymbolKind.Function:
 					sem.type = SemanticTokenTypes.function;
 					sem.modifier = (sem.modifier ?? 0) | SemanticTokenModifiers.readonly;
-					tk.definition = n, obj = n as ClassNode;
+					tk.definition = n, obj = that = n as ClassNode;
 					break;
 				case SymbolKind.Variable: {
 					const t = resolveVarAlias(tk.definition = n);
@@ -506,7 +511,7 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 					if (t.kind === SymbolKind.Variable)
 						return;
 					sem.modifier = (sem.modifier ?? 0) | SemanticTokenModifiers.readonly;
-					obj = t as ClassNode;
+					obj = that = t as ClassNode;
 					break;
 				}
 				case undefined:

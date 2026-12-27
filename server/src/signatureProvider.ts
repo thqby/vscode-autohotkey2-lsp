@@ -11,7 +11,7 @@ let cache: {
 	loc?: string,
 	nodes?: { node: AhkSymbol, uri: string, needthis?: number }[],
 	signinfo?: SignatureHelp,
-	calc?: (lex: Lexer, pi?: ParamInfo, skip?: boolean) => number | undefined
+	calc?: (lex: Lexer, pi?: ParamInfo, pc?: number, skip?: boolean) => number | undefined
 } = {};
 
 export async function signatureProvider(params: SignatureHelpParams, token: CancellationToken): Promise<Maybe<SignatureHelp>> {
@@ -33,7 +33,7 @@ export async function signatureProvider(params: SignatureHelpParams, token: Canc
 					return;
 			} else if (context.triggerCharacter === ' ' ||
 				!(pi = lex.tokens[offset = lex.document.offsetAt(position) - 1]?.paraminfo))
-				return cached_sh();
+				return cache.signinfo;
 			break;
 	}
 	const res = getCallInfo(lex, position, pi);
@@ -195,13 +195,13 @@ export async function signatureProvider(params: SignatureHelpParams, token: Canc
 			}
 			signinfo.signatures.push({ label, parameters, documentation, activeParameter });
 		}
-		cache.calc = cache.calc === undefined ? matchOverloads.bind(undefined, fns, count - needthis) : null!;
+		cache.calc = cache.calc === undefined ? matchOverloads.bind(undefined, fns, needthis) : null!;
 	}
-	signinfo.activeSignature ??= cache.calc?.(lex, res.pi, true);
+	signinfo.activeSignature ??= cache.calc?.(lex, res.pi, count);
 	return cache.signinfo = signinfo;
 	function cached_sh() {
 		const sh = cache.signinfo;
-		sh && (sh.activeSignature = activeSignature ?? cache.calc?.(lex, res?.pi, true));
+		sh && (sh.activeSignature = activeSignature ?? cache.calc?.(lex, res?.pi, undefined, true));
 		return sh;
 	}
 }

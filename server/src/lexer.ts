@@ -14,7 +14,7 @@ import {
 	symbolProvider, URI, utils, warn, workspaceFolders
 } from './common';
 import {
-	findLibrary, findSymbol, getClassBase, getParamCount, includeCache, includedCache,
+	findLibrary, findSymbol, getClassBase, getOverloads, getParamCount, includeCache, includedCache,
 	joinTypes, resolveFuncType, resolveImports, resolveTypeAnnotation, traverseInclude, typeNaming, updateIncludeCache
 } from './lexer2';
 import { DiagnosticSeverity, DiagnosticTag, MessageType, SymbolKind } from './lsp-enums';
@@ -7601,15 +7601,18 @@ export function getImportPath(lex: Lexer) {
 	})();
 }
 
+const sigCache = new WeakMap<AhkSymbol, FuncNode>();
 export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
-	let fn = method as FuncNode;
+	let fn = method as FuncNode, t;
 	if (method.is_builtin && !method.static) {
 		switch (method.parent?.name) {
 			case 'Func':
 				switch (method.name) {
 					case 'Bind': {
+						if ((t = sigCache.get(that)))
+							return t;
 						const b = (fn = that as FuncNode).full.indexOf('(', that.name ? 1 : 0);
-						return {
+						t = {
 							...method,
 							full: `(Func) Bind${fn.full.slice(b, b + fn.param_def_len)} => BoundFunc`,
 							param_def_len: fn.param_def_len,
@@ -7620,8 +7623,17 @@ export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
 							hasref: fn.hasref,
 							variadic: fn.variadic,
 							overload_params: fn.overload_params,
-							overloads: fn.overloads
+							overloads: getOverloads(fn)?.map(fn => ({
+								...method,
+								full: `(Func) Bind${fn.full.slice(b, b + fn.param_def_len)} => BoundFunc`,
+								param_def_len: fn.param_def_len,
+								param_offsets: fn.param_offsets,
+								params: fn.params,
+								has_this_param: fn.has_this_param && 1 as unknown,
+								variadic: fn.variadic,
+							}))
 						} as FuncNode;
+						return sigCache.set(that, t), t;
 					}
 					case 'Call':
 						fn = that as FuncNode;
@@ -7632,6 +7644,8 @@ export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
 				break;
 			case 'Struct':
 				if (method.name === '__New') {
+					if ((t = sigCache.get(that)))
+						return t;
 					let cls = that as ClassNode;
 					const bases = [], lex = getLexer(cls.uri);
 					do {
@@ -7654,7 +7668,7 @@ export function transformSignature(method: AhkSymbol, that: AhkSymbol) {
 						fn.param_def_len = full.length;
 						fn.param_optional = 0;
 					}
-					return fn;
+					return sigCache.set(that, fn), fn;
 				}
 		}
 	}
