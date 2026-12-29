@@ -425,7 +425,7 @@ function decltypeExpr2(lex: Lexer, operand: Token[], _this?: ClassNode, bc_mode 
 }
 
 enum InvokeFlag { PROP, CALL, META, OPT_HANDLED = 4 }
-export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], name: string, flag: InvokeFlag, paraminfo?: ParamInfo, _this?: ClassNode, bc_mode = true) {
+export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], name: string, flag: InvokeFlag, pi?: ParamInfo, _this?: ClassNode, bc_mode = true) {
 	const tps = new Set<AhkSymbol>, call = !!(flag & InvokeFlag.CALL);
 	name ||= (flag |= InvokeFlag.META, call ? 'call' : '__item');
 	let that = _this;
@@ -442,8 +442,8 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 				if (call && name === 'call') {
 					switch (cls.is_builtin && cls.prototype && cls.full) {
 						case 'Class':
-							if (ahkVersion >= alpha_3 && paraminfo?.end) {
-								const tks = lex.tokens, ofs = [paraminfo.offset, ...paraminfo.comma, paraminfo.end], l = Math.min(2, paraminfo.count);
+							if (ahkVersion >= alpha_3 && pi?.end) {
+								const tks = lex.tokens, ofs = [pi.offset, ...pi.comma, pi.end], l = Math.min(2, pi.count);
 								let tt;
 								for (let i = 0; i < l; tt = undefined) {
 									tt = decltypeExpr(lex, tks[tks[ofs[i]].next_token_offset], ofs[++i]);
@@ -469,7 +469,7 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 							break;
 						case 'ComObject': {
 							const tks = lex.tokens, s = [];
-							let tk = tks[tks[(paraminfo?.offset)!]?.next_token_offset];
+							let tk = tks[tks[(pi?.offset)!]?.next_token_offset];
 							if (tk?.type === TokenType.String) {
 								s.push(tk.content);
 								if ((tk = tks[tk.next_token_offset])?.content === ',') {
@@ -489,8 +489,8 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 							break;
 						}
 						case 'Map':
-							if (paraminfo?.end) {
-								const tks = lex.tokens, ofs = [paraminfo.offset, ...paraminfo.comma, paraminfo.end];
+							if (pi?.end) {
+								const tks = lex.tokens, ofs = [pi.offset, ...pi.comma, pi.end];
 								const l = ofs.length, s = [];
 								for (let i = 0; i < l; i += 2) {
 									const p = tks[ofs[i + 1]]?.previous_token;
@@ -518,10 +518,12 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 			case SymbolKind.Function:
 			case SymbolKind.Method:
 				if (call && name === 'call') {
-					if (!(n as FuncNode).has_this_param && (n !== that || !(that = undefined)) || (that = undefined, !paraminfo))
-						break;
-					for (const that of decltypeExpr(lex, lex.findToken(paraminfo.offset + 1),
-						paraminfo.comma[0] ?? paraminfo.end, _this))
+					if (!(n as FuncNode).has_this_param && (n !== that || !(that = undefined)) || (that = undefined, !pi)) {
+						if (pi && n.is_builtin && handle_builtin_func(n, pi, true))
+							continue;
+						else break;
+					}
+					for (const that of decltypeExpr(lex, lex.findToken(pi.offset + 1), pi.comma[0] ?? pi.end, _this))
 						for (const t of decltypeReturns(n, getLexer(n.uri) ?? lex, that as ClassNode))
 							tps.add(t);
 					continue;
@@ -539,7 +541,7 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 					if (n.type_annotations) {
 						const tt = decltypeTypeAnnotation(n.type_annotations, lex,
 							that, cls.type_params);
-						for (const t of call ? decltypeInvoke(lex, tt, '', InvokeFlag.CALL, paraminfo) : tt)
+						for (const t of call ? decltypeInvoke(lex, tt, '', InvokeFlag.CALL, pi) : tt)
 							tps.add(t);
 						continue;
 					}
@@ -549,27 +551,30 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 				}
 				if (n.kind !== SymbolKind.Property) {
 					if ((n as FuncNode).eval) {
-						// if (paraminfo) continue;
+						// if (pi) continue;
 						const tt = decltypeReturns(n, getLexer(n.uri) ?? lex, that);
 						for (const t of call ? decltypeInvoke(lex, tt, '', InvokeFlag.CALL) : tt)
 							tps.add(t);
 						continue;
-					} else if (call) break;
-					if (!paraminfo)
+					} else if (call)
+						if (pi && n.kind === SymbolKind.Method && handle_builtin_func(n, pi, false))
+							continue;
+						else break;
+					if (!pi)
 						tps.add(n);
-					else for (const t of decltypeInvoke(lex, [n], '', InvokeFlag.PROP, paraminfo, that))
+					else for (const t of decltypeInvoke(lex, [n], '', InvokeFlag.PROP, pi, that))
 						tps.add(t);
 					continue;
 				} else if ((n as FuncNode).eval) {
 					let tt = decltypeInvoke(lex, decltypeReturns(n, getLexer(n.uri) ?? lex, that), '', InvokeFlag.CALL);
 					if ((n as Property).typed)
 						tt = decltypeInvoke(lex, tt, '__value', InvokeFlag.PROP | InvokeFlag.META | InvokeFlag.OPT_HANDLED);
-					for (const t of call ? decltypeInvoke(lex, tt, '', flag | InvokeFlag.CALL, paraminfo) : tt)
+					for (const t of call ? decltypeInvoke(lex, tt, '', flag | InvokeFlag.CALL, pi) : tt)
 						tps.add(t);
 					continue;
-				} else if (call || paraminfo && !(n as Property).get?.params.length) {
+				} else if (call || pi && !(n as Property).get?.params.length) {
 					for (const t of decltypeInvoke(lex, decltypeReturns(n, getLexer(n.uri) ?? lex, that),
-						'', flag, paraminfo))
+						'', flag, pi))
 						tps.add(t);
 					continue;
 				}
@@ -585,7 +590,7 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 						r = decltypeVar(n, getLexer(mod.uri) ?? lex, { line: Infinity, character: 0 }, mod);
 					}
 					if (call)
-						r = decltypeInvoke(getLexer(cls.uri) ?? lex, r, '', InvokeFlag.CALL, paraminfo);
+						r = decltypeInvoke(getLexer(cls.uri) ?? lex, r, '', InvokeFlag.CALL, pi);
 					for (const t of r)
 						tps.add(t);
 				}
@@ -604,8 +609,54 @@ export function decltypeInvoke(lex: Lexer, syms: Set<AhkSymbol> | AhkSymbol[], n
 			decltypeReturns(n, getLexer(n.uri) ?? lex, that) : undefined;
 		if (!syms?.length)
 			return;
-		for (const t of decltypeInvoke(lex, syms, '', InvokeFlag.CALL, paraminfo))
+		for (const t of decltypeInvoke(lex, syms, '', InvokeFlag.CALL, pi))
 			tps.add(t);
+	}
+	function handle_builtin_func(fn: AhkSymbol, pi: ParamInfo, with_this: boolean) {
+		let m;
+		if (fn.kind === SymbolKind.Function) {
+			switch (fn.name) {
+				case 'ComCall': m = 2;
+				// fall through
+				case 'DllCall': {
+					let { count, miss } = pi;
+					for (miss = [...miss]; miss.pop() === --count;);
+					if (++count < (m ??= 1)) return true;
+					m = (count - m) % 2;
+					if (!m)
+						tps.add(INTEGER);
+					else if ((m = getParamBounds(lex, pi, count))) {
+						if (m[0].type === TokenType.String && m[0].next_token_offset === m[1]) {
+							switch (escape_str(m[0].content).toLowerCase()) {
+								case 'astr': case 'str': case 'wstr': tps.add(STRING); break;
+								case 'double': case 'float': tps.add(FLOAT); break;
+								default: tps.add(INTEGER); break;
+							}
+						} else if (pi.end) {
+							for (const tt of decltypeInvoke(lex,
+								decltypeExpr(lex, ...m).flatMap(t => (t as ClassNode).prototype ?? []),
+								'__value', InvokeFlag.PROP | InvokeFlag.META | InvokeFlag.OPT_HANDLED))
+								tps.add(tt);
+						}
+					}
+					return true;
+				}
+			}
+		} else if (fn.parent) {
+			switch (`${fn.parent.name}${fn.static ? '.' : '#'}${fn.name}`) {
+				case 'Gui#Add': {
+					m = getParamBounds(lex, pi, with_this ? 2 : 1);
+					if (m?.[0].type !== TokenType.String || m[0].next_token_offset !== m[1])
+						return false;
+					fn = (fn.parent as ClassNode).property?.[`ADD${escape_str(m[0].content).toUpperCase()}`];
+					if (fn?.kind !== SymbolKind.Method || !fn.is_builtin) return false;
+					for (const t of decltypeReturns(fn, getLexer(fn.uri) ?? lex, that, bc_mode))
+						tps.add(t);
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 }
 
@@ -1213,6 +1264,19 @@ export function findSymbols(lex: Lexer, context: Context) {
 	}
 	if (syms.length)
 		return syms;
+}
+
+function getParamBounds(lex: Lexer, pi: ParamInfo, index: number) {
+	const { tokens } = lex;
+	let s, e;
+	if (index === 1)
+		s = pi.offset;
+	else if (!(s = pi.comma[index - 2]))
+		return;
+	s = tokens[tokens[s]?.next_token_offset];
+	e = pi.comma[index - 1] ?? pi.end ?? Infinity;
+	if (!s?.type || s.offset === e || s.next_token_offset === -1) return;
+	return [s, e] as const;
 }
 
 export function getCallInfo(lex: Lexer, position: Position, pi?: ParamInfo) {
