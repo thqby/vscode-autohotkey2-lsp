@@ -107,7 +107,7 @@ async function changeInterpreter(oldpath: string, newpath: string) {
 	if (samefolder)
 		return true;
 	for (const lex of Object.values(lexers)) {
-		lex.initLibDirs(lex.scriptdir);
+		lex.initLibDirs();
 		if (configCache.AutoLibInclude & 1)
 			parseProject(lex.uri);
 	}
@@ -180,7 +180,7 @@ function getRCData(name?: string) {
 	try {
 		lex = new Lexer(TextDocument.create(uri, 'ahk2', -10, new TextDecoder('utf8', { fatal: true }).decode(data)));
 		lex.parseScript();
-		parseInclude(lex, lex.scriptdir);
+		parseInclude(lex, lex.entry);
 		traverseInclude(lex);
 		lexers[uri] = loadedRCData[uri] = lex;
 		return { uri, path, lex };
@@ -228,7 +228,7 @@ FileOpen(A_ScriptFullPath, "w", "utf-8-raw").Write(s)`;
 		const data = output?.trim();
 		if (data)
 			return Object.fromEntries(data.split('\n').map(l => l.split('|')).concat(
-				['icontip', 'initialworkingdir', 'linefile', 'scriptdir', 'scriptname'].map(s => [s, null!])));
+				['icontip', 'initialworkingdir', 'linefile', 'scriptdir', 'scriptfullpath', 'scriptname'].map(s => [s, null!])));
 	}).finally(() => server.close());
 }
 

@@ -515,8 +515,8 @@
 			},
 			{
 				"enablement": "editorLangId == ahk2 && resourceScheme == file",
-				"command": "ahk2.set.scriptdir",
-				"title": "%ahk2.set.scriptdir%",
+				"command": "ahk2.set.scriptmain",
+				"title": "%ahk2.set.scriptmain%",
 				"category": "ahk2"
 			}
 		],
@@ -627,7 +627,7 @@
 				},
 				{
 					"when": "editorLangId == ahk2 && !isWeb && resourceScheme == file",
-					"command": "ahk2.set.scriptdir",
+					"command": "ahk2.set.scriptmain",
 					"group": "other@6"
 				}
 			]

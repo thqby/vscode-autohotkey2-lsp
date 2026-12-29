@@ -1,8 +1,8 @@
 import { Position, Range } from 'vscode-languageserver';
 import {
 	AhkSymbol, ClassNode, FuncNode, Lexer, Property, SymbolKind, Token, TokenType, Variable, ZERO_RANGE,
-	findClass, generateTypeAnnotation, joinTypes, lexers, parseInclude, restorePath,
-	semanticTokensOnFull, traverseInclude, updateIncludeCache, utils
+	findClass, generateTypeAnnotation, isScriptEntryEqual, joinTypes, lexers, parseInclude, restorePath,
+	semanticTokensOnFull, traverseRelevance, updateIncludeCache, utils
 } from './common';
 
 const request_handlers: Record<string, (params: never) => unknown> = {
@@ -197,14 +197,15 @@ function diagnoseAll() {
 	lexs.forEach(l => l.sendDiagnostics());
 }
 
-function setScriptDir(uri: string) {
-	const lex = lexers[uri.toLowerCase()];
-	if (!lex) return;
-	if (lex.scriptdir !== lex.scriptpath && (lex.initLibDirs(lex.scriptpath), lex.need_scriptdir) || lex.last_diags)
-		lex.parseScript();
-	parseInclude(lex, lex.scriptpath), updateIncludeCache();
-	for (let uri in traverseInclude(lex))
-		(uri = lexers[uri]?.document.uri) && semanticTokensOnFull({ textDocument: { uri } });
+function setScriptMain(params: { uri: string, by_run?: boolean }) {
+	const lex = lexers[params.uri.toLowerCase()];
+	if (!lex || params.by_run && lex.entry.main) return;
+	const e = lex.entry, o: typeof e = { script_dir: lex.scriptpath, main: lex.fsPath };
+	if ((e.module ?? lex.scriptpath) !== lex.scriptpath || !isScriptEntryEqual(e, o))
+		lex.initLibDirs(o), (lex.need_scriptdir || lex.last_diags) && lex.parseScript();
+	parseInclude(lex, o), updateIncludeCache();
+	for (const l of traverseRelevance(lex, true))
+		semanticTokensOnFull({ textDocument: l.document });
 	lex.sendDiagnostics(false, true);
 }
 
@@ -250,7 +251,7 @@ export function getRequestHandlers(commands?: string[]) {
 		Object.assign(request_handlers, {
 			diagnoseAll,
 			getAhkVersion: utils.getAhkVersion,
-			setScriptDir,
+			setScriptMain,
 		});
 	return request_handlers;
 }

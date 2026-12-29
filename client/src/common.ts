@@ -21,7 +21,7 @@ function registerTextEditorCommands(client: LSP.BaseLanguageClient) {
 		},
 	};
 	if (!process.env.BROWSER)
-		cmds.diagnoseAll = cmds.setScriptDir = function (editor) { this(editorUri(editor)); };
+		cmds.diagnoseAll = cmds.setScriptMain = function (editor) { this({ uri: editorUri(editor) }); };
 	return Object.entries(cmds).map(([method, callback]) =>
 		commands.registerTextEditorCommand(`ahk2.${method.replace(/([A-Z])/, '.$1').toLowerCase()}`,
 			callback, (arg: unknown) => client.sendRequest(method, arg)));

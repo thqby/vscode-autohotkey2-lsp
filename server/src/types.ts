@@ -88,6 +88,12 @@ export enum DiagnosticCode {
 	v_ref = 'virtual references',
 }
 
+export interface ScriptEntry {
+	script_dir?: string
+	main?: string
+	module?: string
+}
+
 export interface FormatOptions {
 	align_continuation_section_with_ltrim0_to_left?: boolean
 	array_style?: number

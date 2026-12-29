@@ -31,10 +31,14 @@ export function getSymbolInfo(lex: Lexer, mod?: Module, result_?: AhkSymbol[],
 	mod === lex && lex.importedLex?.forEach(l => l.symbolInformation ?? getSymbolInfo(l, undefined, undefined, fns, caches));
 	for (let m of mods) {
 		const { d } = m as Lexer, { declaration: dec } = m, lex = m instanceof Lexer ? m : getLexer(m.uri);
+		if (d) {
+			Object.assign(gvar, dec);
+			continue;
+		}
 		let t;
-		d || lex && (lex.symbolInformation ?? getSymbolInfo(lex, undefined, undefined, fns, caches));
+		lex && (lex.symbolInformation ?? getSymbolInfo(lex, undefined, undefined, fns, caches));
 		for (const [k, v] of Object.entries(dec)) {
-			if (!(t = gvar[k]) || d || !cmpVarPriority(t, v as Variable))
+			if (!(t = gvar[k]) || !cmpVarPriority(t, v as Variable))
 				gvar[k] = v;
 			else if (t.kind === SymbolKind.Variable && (t.assigned ||= (v as Variable).assigned, v.def))
 				t.def ??= false;

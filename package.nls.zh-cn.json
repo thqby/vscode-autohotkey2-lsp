@@ -43,7 +43,7 @@
 	"ahk2.select": "选择",
 	"ahk2.select.syntaxes": "选择语言定义文件夹",
 	"ahk2.set.interpreter": "选择AutoHotkey2解释器",
-	"ahk2.set.scriptdir": "设置此处为A_ScriptDir",
+	"ahk2.set.scriptmain": "设置此处为A_ScriptFullPath",
 	"ahk2.stop": "停止运行中的脚本",
 	"ahk2.symbolfoldingfromopenbrace": "强制符号折叠从大括号处开始",
 	"ahk2.syntaxes": "指定用于智能感知的`ahk2.json`, `*.snippet.json`和`ahk2.d.ahk`文件的文件夹路径, 详见[README](https://github.com/thqby/vscode-autohotkey2-lsp/blob/main/README.zh-CN.md#%E5%A3%B0%E6%98%8E%E6%96%87%E4%BB%B6).",

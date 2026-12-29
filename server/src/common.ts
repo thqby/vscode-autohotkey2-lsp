@@ -9,7 +9,7 @@ import { jsDocTagNames } from './constants';
 import { Lexer, ZERO_RANGE, ahkModule, fixupFormatOptions, traverseInclude } from './lexer';
 import { diagnostic, setting } from './localize';
 import { CompletionItemKind, MessageType, SymbolKind } from './lsp-enums';
-import { ActionType, AhkSymbol, FormatOptions } from './types';
+import { ActionType, AhkSymbol, FormatOptions, ScriptEntry } from './types';
 import { resolveImports } from './lexer2';
 export * from './codeActionProvider';
 export * from './colorProvider';
@@ -193,10 +193,10 @@ export function openFile(path: string, showError = true): TextDocument | undefin
 		return TextDocument.create(URI.file(path).toString(), 'ahk2', -10, text);
 }
 
-export function openAndParse(path: string, showError = true, cache = true) {
+export function openAndParse(path: string, showError = true, cache = true, entry?: ScriptEntry) {
 	const td = openFile(path, showError);
 	if (td) {
-		const lex = new Lexer(td);
+		const lex = new Lexer(td, entry);
 		lex.parseScript();
 		cache && (lexers[lex.uri] = lex);
 		return lex;
@@ -553,8 +553,8 @@ export function setWorkspaceFolders(folders: Set<string>) {
 		const o = d.workspaceFolder, n = d.setWorkspaceFolder();
 		if (!n)
 			!d.actived && d.close();
-		else if (o !== n && d.need_scriptdir && d.last_diags)
-			d.initLibDirs(restorePath(n));
+		else if (o !== n && d.need_scriptdir && d.last_diags && !d.entry.main)
+			d.initLibDirs();
 	}
 }
 
@@ -619,9 +619,19 @@ function glob2RegExp(glob: string) {
 	return new RegExp(reStr, 'i');
 }
 
-export function parseInclude(lex: Lexer, dir: string, _set?: Set<Lexer>) {
+export function isScriptEntryEqual(a: ScriptEntry, b: ScriptEntry, m = false) {
+	if (a.script_dir !== b.script_dir)
+		return false;
+	if (a.main !== b.main)
+		return false;
+	if (m && a.module !== b.module)
+		return false;
+	return true;
+}
+
+export function parseInclude(lex: Lexer, entry: ScriptEntry, _set?: Set<Lexer>) {
 	let include = lex.include;
-	const l = dir.toLowerCase(), root = !_set;
+	const l = (entry.script_dir ?? '').toLowerCase(), root = !_set;
 	_set ??= new Set();
 	if (lex.module)
 		include = Object.assign({}, include, ...Object.values(lex.module).map(m => m.include));
@@ -632,11 +642,11 @@ export function parseInclude(lex: Lexer, dir: string, _set?: Set<Lexer>) {
 		if (!(lex = lexers[uri])) {
 			if (!existsSync(path) || !(t = openFile(restorePath(path))))
 				continue;
-			(lexers[uri] = lex = new Lexer(t, dir)).parseScript();
-		} else if (lex.scriptdir.toLowerCase() !== l && (lex.initLibDirs(dir),
+			(lexers[uri] = lex = new Lexer(t, { ...entry })).parseScript();
+		} else if (!isScriptEntryEqual(entry, lex.entry) && (lex.initLibDirs({ ...entry }),
 			lex.need_scriptdir && (_set.delete(lex), true)) || lex.last_diags)
 			lex.parseScript();
-		_set.has(lex) || parseInclude(lex, dir, _set);
+		_set.has(lex) || parseInclude(lex, entry, _set);
 	}
 	root && setTimeout(() => {
 		for (const lex of _set)
@@ -659,7 +669,7 @@ export async function parseProject(uri: string) {
 				if (!(t = openFile(path)) || (lex = new Lexer(t)).d || (lex.parseScript(), lex.maybev1))
 					continue;
 				if (workspace) {
-					parseInclude(lexers[uri] = lex, lex.scriptdir);
+					parseInclude(lexers[uri] = lex, lex.entry);
 					traverseInclude(lex);
 				}
 			}

@@ -284,6 +284,7 @@ async function runScript(textEditor: TextEditor, selection = false) {
 		path = textEditor.document.fileName;
 	}
 	args.push(path);
+	client.sendRequest('setScriptMain', { uri: textEditor.document.uri.toString(), by_run: true });
 	const startTime = Date.now();
 	const cp: ChildProcess & { path?: string } = spawn(executePath, args, opt);
 	const spid = cp.pid ? `[pid: ${cp.pid}] ` : '';
@@ -505,6 +506,7 @@ async function beginDebug(type: string) {
 	} else config.program = '${file}';
 	config.type ||= Object.keys(debugexts).sort().pop()!;
 	config.name ||= `AutoHotkey ${config.request === 'attach' ? 'Attach' : 'Debug'}`;
+	editor && client.sendRequest('setScriptMain', { uri: editor.document.uri.toString(), by_run: true });
 	debug.startDebugging(editor && workspace.getWorkspaceFolder(editor.document.uri), config);
 }
 

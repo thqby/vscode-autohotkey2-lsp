@@ -21,7 +21,7 @@ import { DiagnosticSeverity, DiagnosticTag, MessageType, SymbolKind } from './ls
 import {
 	AccessModifier, ActionType, AhkSymbol, BlockType, CallSite, ClassNode, Context, ContinueSectionOption, DiagnosticCode,
 	FormatFlags, FormatOptions, FuncNode, FuncScope, HotStringOpt, Import, JsDoc, Module, ParamInfo, ParamList, Property,
-	ScopeType, SemanticToken, SemanticTokenModifiers, SemanticTokenTypes, Token, TokenType, USAGE, Variable, Wildcard
+	ScopeType, ScriptEntry, SemanticToken, SemanticTokenModifiers, SemanticTokenTypes, Token, TokenType, USAGE, Variable, Wildcard
 } from './types';
 export { traverseInclude };
 
@@ -202,7 +202,8 @@ export class Lexer implements Module {
 	need_scriptdir = false;
 	object: { method: Record<string, FuncNode[]>, property: Record<string, Variable[]> } = { method: {}, property: {} };
 	parseScript: () => void;
-	scriptdir = '';
+	entry: ScriptEntry = {};
+	get scriptdir() { return this.entry.script_dir ?? ''; }
 	scriptpath = '';
 	st?: SemanticTokens;
 	symbolInformation: SymbolInformation[] | undefined;
@@ -212,7 +213,7 @@ export class Lexer implements Module {
 	typedef: Record<string, AhkSymbol> = {};
 	winapi?: boolean;
 	workspaceFolder = '';
-	constructor(document: TextDocument, scriptdir?: string, d = 0) {
+	constructor(document: TextDocument, entry?: ScriptEntry, d = 0) {
 		let begin_line: boolean, callWithoutParentheses: boolean | 1 | undefined;
 		let continuation_sections_mode: boolean | null, currsymbol: AhkSymbol | undefined;
 		let comments: Record<number, Token>, maybev1: number | undefined;
@@ -235,7 +236,7 @@ export class Lexer implements Module {
 			this.uri = cur_uri = document.uri.toLowerCase();
 			this.setWorkspaceFolder();
 			this.scriptpath = (this.fsPath = uri.fsPath).replace(/[\\/][^\\/]+$/, '');
-			this.initLibDirs(scriptdir);
+			this.initLibDirs(entry);
 			if (!/^(ahkres|file)$/.test(uri.scheme) && uri.fsPath.substring(1, 3) === ':\\')
 				this.is_virtual = true;
 		}
@@ -6981,29 +6982,37 @@ export class Lexer implements Module {
 		return Object.assign({}, ...ur.reverse(), ...oo);
 	}
 
-	initLibDirs(dir?: string) {
+	initLibDirs(entry?: ScriptEntry) {
 		this.importDir = undefined;
 		if (process.env.BROWSER)
 			return;
-		let workfolder: string;
-		if (!dir && this.workspaceFolder)
-			dir = restorePath(URI.parse(this.workspaceFolder).fsPath.replace(/[\\/]$/, ''));
-		if (dir)
-			this.scriptdir = dir;
+		let workfolder: string, dir, t;
+		if (entry)
+			dir = (this.entry = entry).script_dir;
+		else entry = this.entry;
+		if (dir) { }
+		else if ((t = entry.main))
+			dir = resolve(t, '..');
+		else if (this.workspaceFolder)
+			dir = URI.parse(this.workspaceFolder).fsPath.replace(/[\\/]$/, '');
 		else if ((workfolder = resolve()).toLowerCase() !== this.scriptpath.toLowerCase()
 			&& workfolder.toLowerCase() !== process.argv0.toLowerCase()
 			&& this.scriptpath.toLowerCase().startsWith(workfolder.toLowerCase())
 			&& !/\\lib(\\.+)?$/i.test(this.scriptpath)) {
 			if (existsSync(this.scriptpath + '\\Lib') && statSync(this.scriptpath + '\\Lib').isDirectory())
-				this.scriptdir = this.scriptpath;
-			else this.scriptdir = workfolder;
-		} else this.scriptdir = this.scriptpath.replace(/\\Lib(\\.+)?$/i, '');
-		this.libdirs = [dir = this.scriptdir + '\\Lib\\'];
-		dir = dir.toLowerCase();
-		for (let t of libDirs) {
-			if (ahkVersion >= alpha_35 && t.includes('%'))
-				t = derefVar(t, this);
-			dir !== t.toLowerCase() && this.libdirs.push(t);
+				dir = this.scriptpath;
+			else dir = workfolder;
+		} else dir = this.scriptpath.replace(/\\Lib(\\.+)?$/i, '');
+		entry.script_dir = dir;
+		const set = new Set(), dirs: string[] = this.libdirs = [];
+		if (entry.module)
+			dirs.push(t = resolve(entry.module, '..\\Lib')), set.add(t.toLowerCase());
+		if (!set.has(t = (dir += '\\Lib').toLowerCase()))
+			dirs.push(dir), set.add(t);
+		for (dir of libDirs) {
+			if (ahkVersion >= alpha_35 && dir.includes('%'))
+				dir = derefVar(dir, this);
+			set.has(t = dir.toLowerCase()) || set.add(t) && dirs.push(dir);
 		}
 	}
 
@@ -7091,7 +7100,7 @@ export class Lexer implements Module {
 		}
 		if (flags) {
 			if (!process.env.BROWSER && (flags & 12))
-				parseInclude(this, this.scriptdir);
+				parseInclude(this, this.entry);
 			const c = traverseInclude(this);
 			if (flags & 3) {
 				const ls = new Set<Lexer>;
@@ -7570,10 +7579,12 @@ export function derefVar(str: string, lex?: Lexer, vars = a_Vars) {
 		if (v === null && lex) {
 			if (m === 'linefile')
 				return lex.fsPath;
+			if (m === 'scriptfullpath')
+				return lex.need_scriptdir = true, lex.entry.main ?? s;
 			if (m === 'scriptdir' || m === 'initialworkingdir')
 				return lex.need_scriptdir = true, lex.scriptdir;
 			if (m === 'scriptname' || m === 'icontip')
-				return basename(lex.fsPath);
+				return basename(lex.entry.main ?? lex.fsPath);
 		}
 		return v ?? s;
 	});
@@ -7581,11 +7592,14 @@ export function derefVar(str: string, lex?: Lexer, vars = a_Vars) {
 
 export function getImportPath(lex: Lexer) {
 	return lex.importDir ??= (function () {
-		const dirs = [lex.scriptpath], set = new Set();
-		let t;
-		set.add(dirs[0].toLowerCase());
+		const dirs: string[] = [], set = new Set(), { entry } = lex;
+		let p, t;
+		if ((t = entry.module))
+			dirs.push(p = resolve(t, '..')), set.add(p.toLowerCase());
+		if ((p = entry.script_dir) && !set.has(t = p.toLowerCase()))
+			dirs.push(p), set.add(t);
 		if (ahkVersion >= alpha_35) {
-			for (let p of [lex.scriptdir, ...libDirs]) {
+			for (p of libDirs) {
 				if (p.includes('%'))
 					p = derefVar(p, lex);
 				if (!set.has(t = p.toLowerCase()))

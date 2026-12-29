@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { MarkupContent, Position } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-	URI, ahkVars, ahkWinapi, builtinLexs, diagnostic, lexers,
+	URI, ahkVars, ahkWinapi, builtinLexs, diagnostic, isScriptEntryEqual, lexers,
 	openAndParse, parseInclude, restorePath, utils
 } from './common';
 import {
@@ -1792,7 +1792,7 @@ function resolveImport(lex: Lexer, imp: Import & { mod?: Module }, cache = {}) {
 	}
 }
 
-export function traverseRelevance(lex: Lexer) {
+export function traverseRelevance(lex: Lexer, all = false) {
 	const r = Object.keys(lex.getRelevance(undefined, true)), ls: Lexer[] = [];
 	let i, l, m, n;
 	for (let u of r) {
@@ -1807,13 +1807,19 @@ export function traverseRelevance(lex: Lexer) {
 			if (!r.includes(i = `${u}|${n}`))
 				for (m in includeCache[i])
 					r.includes(m) || r.push(m);
-		l && ls.push(l);
+		if (!l) continue;
+		ls.push(l);
+		all && l.importLex?.forEach(l => r.includes(l.uri) || r.push(l.uri));
 	}
 	return ls;
 }
 
 function findIncludeEntry(lex: Lexer) {
-	let t = includedCache[lex.uri];
+	let t; 
+	if ((t = lex.entry.module ?? lex.entry.main))
+		if ((t = lexers[URI.file(t).toString().toLowerCase()]))
+			return [t];
+	t = includedCache[lex.uri];
 	if (!t) return [lex];
 	const uris = Object.keys(t), r = [], result = [];
 	let u, mu = '', mn = Infinity, i;
@@ -1831,6 +1837,11 @@ function findIncludeEntry(lex: Lexer) {
 }
 
 function findMainEntry(lex: Lexer) {
+	if (lex.entry.main) {
+		const l = lexers[URI.file(lex.entry.main).toString().toLowerCase()];
+		if (l)
+			return [l];
+	}
 	let ml = lex, mn = Infinity, i, l;
 	const lexs = findIncludeEntry(lex), result = [];
 	for (l of lexs) {
@@ -1853,15 +1864,33 @@ function findDirectiveModule(n: string, lex: Lexer, cache: Record<string, Lexer[
 		return;
 	return ((cache as unknown as Record<string, Module | false>)[`${lex.uri}|${n}`] ??= get()) || undefined;
 	function get() {
-		let mods: Module[] = [], ls: Lexer[], u, l;
-		if (n === 'AHK')
+		let mods: Module[] = [], ls: Lexer[] | undefined, all, ml, u, l;
+		if (n === 'AHK') {
 			mods.push(ahkModule);
-		else if (n === '__MAIN')	// todo: __main in imported modules
-			mods.push(...ls = cache.__MAIN ??= findMainEntry(lex));
-		else if (n === '__INIT')
-			mods.push(...ls = findIncludeEntry(lex));
-		ls ??= [];
-		for (l of cache[lex.uri] ??= traverseRelevance(lex))
+			all = cache.ALL ??= traverseRelevance((cache.__MAIN ??= findMainEntry(lex))[0], true)
+		} else if (n === '__MAIN') {
+			ls = cache.__MAIN ??= findMainEntry(lex), ml = ls[0];
+			all = cache.ALL ??= traverseRelevance(ml, true);
+		} else if (ml = lex, n === '__INIT')
+			ls = findIncludeEntry(lex);
+		if (ls?.length === 1) {
+			if (!all) {
+				const e = ls[0].entry;
+				if (!e.module || e.main === e.module)
+					ls = cache.__MAIN ??= ls, n = '__MAIN', ml = ls[0],
+						all = cache.ALL ??= traverseRelevance(ml, true);
+			}
+			for (u in includeCache[ml!.uri])
+				(l = lexers[u]) && l !== ml && ls.push(l);
+		}
+		ls ??= [], mods.push(...ls);
+		if (all) {
+			for (l of all)
+				(u = l.module?.[n]) && (mods.push(u), ls.push(l));
+			if (n === '__MAIN')
+				n = '__INIT';
+		}
+		if (ml) for (l of cache[ml.uri] ??= traverseRelevance(ml))
 			(u = l.module?.[n]) && (mods.push(u), ls.push(l));
 		for (l of ls)
 			(l.importedLex ??= new Set).add(lex) && (lex.importLex ??= new Set).add(l);
@@ -1901,9 +1930,13 @@ function findFileModule(path: string, lex: Lexer, cache: Record<string, Lexer[]>
 			} catch { continue; }
 		}
 		let t = lexers[URI.file(d).toString().toLowerCase()];
-		if (!t && (t = openAndParse(restorePath(d), false)!)) {
-			parseInclude(t, lex.scriptdir);
-			traverseInclude(t);
+		const o = { ...lex.entry };
+		if (t) {
+			o.module = t.fsPath;
+			if (!isScriptEntryEqual(o, t.entry, true))
+				t.initLibDirs(o), t.update();
+		} else if ((t = openAndParse(o.module = restorePath(d), false, true, o)!)) {
+			parseInclude(t, o), traverseInclude(t);
 		}
 		if (!t) break;
 		(t.importedLex ??= new Set).add(lex) && (lex.importLex ??= new Set).add(t);
@@ -1939,28 +1972,28 @@ export function getLexer(uri = '') {
 }
 
 export function getAllModules(lex: Lexer, mod?: Module): Module[] {
-	let r1: Module[] = [], r2: Module[] = [];
-	let i, u, t, mm: Record<string, boolean> = {}, cc = {};
+	let i, t, u;
 	if (mod) {
-		t = mod.flat ? mod : findDirectiveModule(mod.name.toUpperCase(), lex, cc) ?? flatModule(mod);
-		r1 = t.modules ?? [t];
-		(r1 as Lexer[]).sort((a, b) => (b.d ?? 0) - (a.d ?? 0) || (a === mod ? -1 : 0));
-	} else {
-		let r = lex.relevance, rr = { ...r };
-		r2.push(lex);
-		for (u in r) {
-			if ((i = u.indexOf('|')) !== -1 && !mm[u = u.substring(i + 1)]) {
-				mm[u] = true, t = findDirectiveModule(u, lex, cc);
-				if (!t) continue;
-				for (let o of t.modules ?? [t])
-					if (!((u = `${o.uri!}|${o.name.toUpperCase()}`) in rr))
-						Object.assign(rr, includeCache[u]);
-			}
-		}
-		delete rr[lex.uri];
-		for (u in rr)
-			(t = getModule(u)) && ((t as Lexer).d ? r1 : r2).push(t);
+		t = mod.flat ? mod : findDirectiveModule(mod.name.toUpperCase(), lex, {}) ?? flatModule(mod);
+		return (t.modules as Lexer[])?.sort((a, b) => (b.d ?? 0) - (a.d ?? 0) || (a === mod ? -1 : 0)) ?? [t];
 	}
+	const r = lex.relevance, rr = { ...r }, mm = new Set<string>(), cc = {};
+	for (u in r) {
+		if ((i = u.indexOf('|')) !== -1 && !mm.has(u = u.substring(i + 1))) {
+			mm.add(u), t = findDirectiveModule(u, lex, cc);
+			if (!t) continue;
+			for (let o of t.modules ?? [t])
+				if (!Object.hasOwn(rr, u = `${o.uri!}|${o.name.toUpperCase()}`))
+					Object.assign(rr, includeCache[u]);
+		}
+	}
+	if ((t = lex.entry).main || !mm.size && (!t.module || t.main === t.module))
+		if ((t = findDirectiveModule('__MAIN', lex, cc)))
+			return (t.modules as Lexer[])?.sort((a, b) => (b.d ?? 0) - (a.d ?? 0)) ?? [t];
+	const r1: Module[] = [], r2: Module[] = [lex];
+	delete rr[lex.uri];
+	for (u in rr)
+		(t = getModule(u)) && ((t as Lexer).d ? r1 : r2).push(t);
 	return r1.concat(r2);
 }
 
