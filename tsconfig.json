@@ -1,11 +1,12 @@
 {
 	"compilerOptions": {
-		"esModuleInterop": true,
 		"lib": ["ESNext", "WebWorker"],
 		"module": "NodeNext",
 		"moduleResolution": "NodeNext",
 		"noEmit": true,
-		"strict": true
+		"strict": true,
+		"skipLibCheck": true,
+		"types": ["mocha"]
 	},
 	"include": ["client/src", "server/src"]
 }
