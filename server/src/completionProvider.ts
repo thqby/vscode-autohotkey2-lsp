@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import { opendir, stat } from 'fs/promises';
-import { basename, relative, resolve } from 'path';
+import { basename, join, relative, resolve } from 'path';
 import { CancellationToken, CompletionItem, CompletionParams, InsertTextFormat, TextEdit } from 'vscode-languageserver';
 import {
 	$DIRPATH, $DLLFUNC, $FILEPATH, ANY, AccessModifier, AhkSymbol, ClassNode, CompletionItemKind, CompletionTriggerKind,
@@ -732,7 +732,7 @@ export async function completionProvider(params: CompletionParams, _token: Cance
 			for (const p of libdirs) {
 				if (++i, lp.startsWith(p.toLowerCase())) {
 					const n = basename(path);
-					if (lp.endsWith('.ahk') && !libdirs.slice(0, i - 1).some(p => existsSync(p + n)))
+					if (lp.endsWith('.ahk') && !libdirs.slice(0, i - 1).some(p => existsSync(join(p, n))))
 						texts.push(`#Include <${relative(p, path.slice(0, -4))}>`);
 					else if (i === 1)
 						texts.push(`#Include %A_MyDocuments%\\AutoHotkey\\Lib\\${n}`);

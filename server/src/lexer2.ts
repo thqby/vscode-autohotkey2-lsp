@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'fs';
-import { resolve } from 'path';
+import { join, resolve } from 'path';
 import { MarkupContent, Position } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
@@ -1790,7 +1790,7 @@ export function findLibrary(path: string, libdirs: string[], workdir: string = '
 		if ((m = path.match(/^((\w|[^\x00-\x7f])+)_.*/))) search.push(m[1] + '.ahk');
 		for (const dir of libdirs) {
 			for (const file of search)
-				if (existsSync(path = dir + file)) {
+				if (existsSync(path = join(dir, file))) {
 					uri = URI.file(path).toString().toLowerCase();
 					return { uri, path: lexers[uri]?.fsPath ?? path, raw };
 				}
